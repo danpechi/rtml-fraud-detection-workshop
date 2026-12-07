@@ -1,0 +1,133 @@
+# Real-Time ML Workshop: fraud detection on Databricks, without Kafka
+
+Build a real-time fraud-detection system end to end, in your own workspace, in about two hours: a file feed, a continuous
+pipeline, streaming Feature Views, the Lakebase online feature store, a model served with automatic feature lookup,
+and a live app that shows the online store updating second by second.
+
+```
+generator Job ──a JSON file / second──▶ UC Volume ──Auto Loader──▶ continuous SDP ──▶ transactions_silver
+(one run, loop inside,                   (landing)                  (bronze → silver)   (history + live, change feed on)
+ stops by itself)                                                                              │
+                                                                                               ▼
+   fraud model ◀── training set (point in time) ◀── 13 streaming Feature Views ──▶ Lakebase online store
+       │                                                                                  │
+       └────────────▶ Model Serving endpoint ◀── automatic feature lookup ◀──────────────┘
+                                   ▲
+                       live monitor app (charts Lakebase updates, scores transactions)
+```
+
+Everything runs inside Databricks. No Kafka, no cloud infrastructure, no network setup, no secrets.
+
+## What's in the repo
+
+| Path | What it is |
+|---|---|
+| [`notebooks/00_Config.py`](notebooks/00_Config.py) | **Start here.** All variables of the workshop as widgets, derived names, the list of Feature Views, and preflight checks |
+| [`notebooks/01_Workshop_Step_by_Step.py`](notebooks/01_Workshop_Step_by_Step.py) | The guided workshop: Labs 0 to 6 and Cleanup, each with goal, time, success check and troubleshooting |
+| [`ingestion/`](ingestion/) | Bundle: landing Volume, the **generator Job** and the **continuous SDP** (the feed) |
+| [`rtml/`](rtml/) | Bundle: Labs 1 to 3 and 5 as one automated job (store, Feature Views, training, serving, smoke test) |
+| [`app/`](app/) | The **live monitor** Databricks App and `deploy_app.py` |
+| [`cicd_starter/`](cicd_starter/) | Optional: GitHub repo starter with plan-on-PR and deploy-on-merge workflows (Lab 6) |
+| [`config.env.example`](config.env.example) | The same variables as shell exports, for the CLI path |
+| [`docs/`](docs/) | [Architecture and measured latency](docs/ARCHITECTURE.md), [troubleshooting](docs/TROUBLESHOOTING.md) |
+
+## Prerequisites
+
+- A Unity Catalog workspace with **serverless** compute, permission to create a schema, and a catalog you can write to (or permission to create one).
+- **Lakebase / online feature store** and **Model Serving** enabled.
+- **Feature Views** and **Feature Store resources in bundles** (Private Preview) enabled in the workspace.
+- **Databricks CLI 1.24.0 or above** (the web terminal or your machine). Check with `databricks --version`.
+- Lab 6 only: a GitHub repo and the one-time CI/CD setup described in [`cicd_starter/README.md`](cicd_starter/README.md).
+
+## Quick start (guided, in the workspace)
+
+1. **Get the repo into the workspace.** *Workspace ▸ Create ▸ Git folder*, and paste this repo's URL. (Or clone it and import the whole folder: the notebooks read `ingestion/`, `app/` and `cicd_starter/`.)
+2. **Set up the serverless environment**, once, in the notebook's **Environment** panel (⚙️ on the right):
+   - **Base environment:** `ML v6` (Python 3.12)
+   - **Dependencies:** `databricks-feature-engineering` and `databricks-sdk>=0.81.0`
+   - Click **Apply**.
+
+   Installing with `%pip` on an older environment works but is slow; the notebook keeps the `%pip` and restart commands commented, for when the panel isn't an option.
+3. **Configure.** Open `notebooks/00_Config`, set the **`catalog`** widget (and anything else, see below), and run it. It checks your environment and prints what the workshop will create. Fix anything marked ❌.
+4. **Follow `notebooks/01_Workshop_Step_by_Step`** from the top. It loads `00_Config` itself.
+
+### What you will do
+
+| Lab | You build | Time |
+|---|---|---|
+| 0 | Load the configuration | 2 min |
+| 1 | Start the Lakebase online store (runs in the background) | 5 min |
+| 2 | The labeled history, the feed (generator Job + continuous SDP), 13 streaming Feature Views, streaming materialization | 20 min |
+| 3 | Train the model on the Feature Views, start the serving endpoint (background) | 15 min |
+| 4 | Package it all as a Declarative Automation Bundle and deploy to dev | 20 min |
+| 5 | Score transactions through the endpoint | 10 min |
+| 5b | Drop a card-testing burst and watch the features and the score move | 10 min |
+| 5c | Measure the lag of each hop with SQL | 5 min |
+| 5d | Deploy the live monitor app | 5 min |
+| 6 *(optional)* | Ship to production with one pull request | 15 min |
+| Cleanup | Delete everything | 5 min |
+
+Slow things start early and finish in the background (store, pipeline, endpoint), so you spend your time on the next lab, not waiting.
+
+## Configuration reference
+
+Everything is a widget of `00_Config`. Change a value there, re-run `00_Config`, and re-run the cell that uses it.
+
+| Widget | Default | What it controls |
+|---|---|---|
+| `catalog` | `rtml_<you>` | Catalog for everything the workshop creates. Use an existing one if you can't create catalogs |
+| `schema` | `rtml_workshop` | Schema with the history, bronze/silver tables, Feature Views and model |
+| `resource_suffix` | your user name | Added to workspace-level names (store, endpoints, job, pipeline, app) so several people can share a workspace |
+| `online_store_name` | `rtml-<suffix>-store` | Lakebase online store. Put an existing store's name to reuse it |
+| `generator_minutes` | `120` | How long the generator keeps writing files, then it stops by itself |
+| `generator_interval_s` | `1` | Seconds between files |
+| `generator_txns_per_file` | `4` | Average transactions per file |
+| `generator_variation_pct` | `40` | Each file has between −40% and +40% of that number, at random |
+| `git_folder` | `/Workspace/Users/<you>/rtml-realtime-ml` | Lab 4/6: your Git folder for the CI/CD repo |
+| `prod_endpoint` | `rtml-fraud-prod` | Lab 6: production endpoint name |
+
+The 13 **Feature Views** are the `STREAM_FEATURES` dictionary in `00_Config` (name → aggregation, column, rolling window). Add or change a line and every lab follows; the notebook also prints the equivalent `BUNDLE_VAR_stream_features` for the CLI bundles.
+
+## Using the CLI instead of the notebooks
+
+`00_Config` prints a block of `export` lines (its last cell); `config.env.example` has the same list with placeholders. With those set:
+
+```bash
+# 1. The feed: Volume + generator Job + continuous SDP. Needs <catalog>.<schema>.transactions_history (Step 2a of the notebook creates it).
+cd ingestion && databricks bundle validate --strict && databricks bundle deploy
+databricks bundle run txn_generator --no-wait                        # runs generator_minutes (2 h by default)
+databricks bundle run txn_generator --no-wait --params duration_minutes=10   # or a short run
+
+# 2. Online store, 13 Feature Views, training, serving, smoke test: Labs 1 to 3 and 5 as one job
+cd ../rtml && databricks bundle deploy && databricks bundle run rtml_fraud
+
+# 3. The live monitor app
+cd .. && python app/deploy_app.py        # reads APP_NAME, ONLINE_STORE_NAME and the BUNDLE_VAR_* values
+```
+
+`python rtml/tools/sync_check.py <catalog> <schema> <feature_endpoint>` drops a file for a brand-new customer and times how long the feature endpoint takes to show it.
+
+## How fresh is the data?
+
+A Delta table feeding the Feature Views runs in continuous micro-batch mode: about **9 seconds** from an event to the Lakebase row, and about **12 seconds** to the value in the endpoint (measured with the defaults). Where the time goes:
+
+| Hop | p50 | p95 |
+|---|---|---|
+| Event → file written (generator) | 0.5 s | ~1 s |
+| File → silver (Auto Loader + SDP, 1 s trigger) | 1.9 s | 2.5 s |
+| Event → silver | 2.5 s | 3.0 s |
+| Event → Lakebase commit | 8.8 s | 11.4 s |
+
+The last ~6 s is the Feature Views' managed materialization pipeline, which starts a micro-batch every ~5 s (not tunable). Need sub-second? Swap the Delta source for a Kafka `StreamSource` (real-time mode, p99 ~200 ms). Details and how to measure: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Cost and cleanup
+
+These bill while they exist: the **continuous SDP**, the Feature Views' **streaming pipeline**, the **serving endpoints** (scale to zero) and the **app**. The generator stops by itself. When you finish, run the notebook's **Cleanup** cell (uncomment it first), `databricks bundle destroy` in `ingestion/` (and `rtml/`, and your dev bundle), and delete the online store if you don't share it. Do it the same day.
+
+## Troubleshooting
+
+See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). The most common: an old serverless environment (set ML v6 and the two dependencies), no rows in the live feed (the generator's run ended, re-run S2), or an empty online table (give the streaming materialization a minute after Step 2c).
+
+## Credits
+
+The structure of the labs, the Feature Views and the CI/CD starter follow Databricks Field Engineering's `rtml-workshop`, which uses Kafka. This version replaces the Kafka cluster with the file feed, runs the Lakebase sync continuously, and adds the lag measurements, the monitor app and the configuration notebook.

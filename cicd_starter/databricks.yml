@@ -1,0 +1,51 @@
+# Owned by the platform / DevOps side of the repo (see cicd_starter/README.md).
+# Data scientists add files under resources/ and src/ only.
+bundle:
+  name: rtml-realtime-ml
+  engine: direct            # features and materialization_sets need the direct deployment engine
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catalog for Feature Views, the model, and generated tables
+  schema:
+    description: Schema for Feature Views, the model, and generated tables
+  source_table:
+    description: Three-level name of the silver transactions table. The Feature Views read it (Delta source) and it holds the training labels. Needs change data feed on.
+  online_store:
+    description: Online store that serves the features
+  endpoint_name:
+    description: Model serving endpoint name
+
+targets:
+  dev:
+    mode: development
+    default: true
+    # No host: dev uses the developer's own CLI authentication (web terminal or local profile).
+    variables:
+      schema: features_${workspace.current_user.short_name}
+      endpoint_name: rtml-fraud-dev-${workspace.current_user.short_name}
+
+  prod:
+    mode: production
+    workspace:
+      host: <prod-workspace-url>                                                  # CHECKLIST 1.3
+      root_path: /Workspace/Users/<deploy-sp-application-id>/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: <prod-catalog>                                                     # CHECKLIST 5.1
+      schema: <prod-schema>
+      source_table: <prod-catalog>.<prod-schema>.transactions_silver              # produced by the ingestion bundle (or the customer's own pipeline)
+      online_store: <prod-online-store>
+      endpoint_name: rtml-fraud-prod
+    # Prod protections: refuse any deploy that would recreate or delete materialized data.
+    # Uncomment once the data science team's first PR has added these resources under resources/
+    # (protecting resources that don't exist yet may fail validation).
+    # resources:
+    #   features:
+    #     txn_count_10m: {lifecycle: {prevent_destroy: true}}
+    #     amount_sum_10m: {lifecycle: {prevent_destroy: true}}
+    #     txn_count_1h: {lifecycle: {prevent_destroy: true}}
+    #   materialization_sets:
+    #     fraud_stream_online: {lifecycle: {prevent_destroy: true}}

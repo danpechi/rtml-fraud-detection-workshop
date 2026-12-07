@@ -1,0 +1,41 @@
+# Ingestion bundle for the RTML workshop: replaces the Kafka cluster.
+#
+#   generator job  --JSON file every 1 s-->  UC Volume  --Auto Loader-->  continuous SDP  -->  transactions_silver
+#
+# What it deploys:
+#   - a Unity Catalog Volume (the landing zone)
+#   - a Job whose single run writes one JSON file every `interval_seconds` for `duration_minutes` (default 2 h).
+#     The loop lives INSIDE the run. The job has no schedule.
+#   - a continuous Spark Declarative Pipeline (SDP) that ingests the files and publishes transactions_silver,
+#     the table the Feature Views read.
+#
+# Prerequisites: the catalog and schema exist, and <catalog>.<schema>.transactions_history exists
+# (the workshop notebook creates it in Step 2a; the pipeline copies it into transactions_silver once).
+bundle:
+  name: rtml-ingestion
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catalog that holds the volume and the pipeline tables
+  schema:
+    description: Schema that holds the volume and the pipeline tables
+    default: rtml_workshop
+  volume:
+    description: Name of the landing Volume
+    default: landing
+  job_name:
+    description: Name of the generator job (the notebook looks it up by this name)
+    default: rtml-txn-generator
+  pipeline_name:
+    description: Name of the pipeline (the notebook looks it up by this name)
+    default: rtml-txn-pipeline
+
+targets:
+  dev:
+    default: true
+    # No `mode: development` on purpose: it would prefix the job and pipeline names,
+    # and the notebook finds them by exact name. Each attendee sets job_name / pipeline_name
+    # (the notebook prints the exports).

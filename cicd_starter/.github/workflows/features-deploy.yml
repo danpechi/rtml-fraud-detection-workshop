@@ -1,0 +1,77 @@
+name: Deploy feature changes
+
+on:
+  push:
+    branches: [main]
+
+# Only one deployment reaches the workspace at a time.
+concurrency: feature-store-prod
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_PLAN_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@v1.24.0
+
+      - name: Validate bundle
+        run: databricks bundle validate --target prod
+
+      - name: Plan
+        run: databricks bundle plan --target prod --output json > plan.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feature-plan
+          path: plan.json
+
+  deploy:
+    name: Deploy
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@v1.24.0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: feature-plan
+
+      - name: Deploy
+        run: databricks bundle deploy --target prod --plan plan.json --auto-approve
+
+      - name: Train, register, and serve the model
+        # Runs only if the data science team has added the train_and_serve job under resources/
+        run: |
+          if databricks bundle summary --target prod --output json | jq -e '.resources.jobs.train_and_serve' > /dev/null; then
+            databricks bundle run train_and_serve --target prod
+          else
+            echo "No train_and_serve job in this bundle yet; skipping."
+          fi
+
+      - name: Report materialization state
+        run: |
+          for SET_ID in $(databricks bundle summary --target prod --output json \
+              | jq -r '.resources.materialization_sets // {} | .[].id'); do
+            databricks feature-engineering get-materialization-set "$SET_ID" --target prod --output json \
+              | jq '.materialized_features[]
+                    | {feature_name, is_online, table_name, last_materialization_time}'
+          done

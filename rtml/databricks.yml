@@ -1,0 +1,51 @@
+# Real-time ML bundle: Online Feature Store + streaming Feature Views + model training + serving endpoints.
+#
+# One Job, four tasks (the same steps as Labs 1 to 3 and 5 of the workshop notebook, runnable end to end):
+#   setup_features -> train -> serve -> smoke_test
+#
+# Reads <catalog>.<schema>.transactions_silver, produced by the ingestion/ bundle
+# (it needs change data feed on, which the ingestion pipeline sets).
+bundle:
+  name: rtml-fraud-model
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catalog with the silver table, the Feature Views and the registered model
+  schema:
+    description: Schema with transactions_silver; Feature Views and the model are created here too
+    default: rtml_workshop
+  stream_features:
+    description: >-
+      Streaming Feature Views on transactions_silver, keyed on customer_id, as name=operator:column:window.
+      Operators: count, sum, avg, min, max, std. Windows (rolling): 1m, 10m, 1h, 6h, 24h, 7d. This is the single
+      place to add, remove or change a feature; every task reads it.
+    default: >-
+      txn_count_1m=count:transaction_id:1m,
+      txn_count_10m=count:transaction_id:10m,
+      txn_count_1h=count:transaction_id:1h,
+      txn_count_6h=count:transaction_id:6h,
+      txn_count_24h=count:transaction_id:24h,
+      amount_sum_10m=sum:transaction_amount:10m,
+      amount_sum_1h=sum:transaction_amount:1h,
+      amount_sum_24h=sum:transaction_amount:24h,
+      amount_avg_1h=avg:transaction_amount:1h,
+      amount_avg_24h=avg:transaction_amount:24h,
+      amount_max_1h=max:transaction_amount:1h,
+      amount_max_24h=max:transaction_amount:24h,
+      amount_std_24h=std:transaction_amount:24h
+  online_store:
+    description: Lakebase online feature store (created if it doesn't exist)
+    default: rtml-fraud-store
+  endpoint_name:
+    description: Model serving endpoint (the model looks features up in the online store by itself)
+    default: rtml-fraud-model
+  feature_endpoint_name:
+    description: Feature serving endpoint (returns the raw live feature values)
+    default: rtml-fraud-features
+
+targets:
+  dev:
+    default: true

@@ -1,0 +1,27 @@
+# Template: app/deploy_app.py fills the __PLACEHOLDERS__ from your config and uploads the result as app.yaml.
+# (App env values are literals: ${VAR} isn't resolved by the platform. Resource names below must match
+# the resources deploy_app.py attaches to the app.)
+command:
+  - python
+  - server.py
+env:
+  - name: MODEL_ENDPOINT
+    valueFrom: model-endpoint
+  - name: FEATURE_ENDPOINT
+    valueFrom: feature-endpoint
+  # Lakebase online store (the app reads it as its own service principal)
+  - name: LAKEBASE_PROJECT
+    value: "__LAKEBASE_PROJECT__"
+  - name: LAKEBASE_BRANCH
+    value: "production"
+  - name: LAKEBASE_ENDPOINT_ID
+    value: "primary"
+  - name: LAKEBASE_DATABASE
+    value: "__LAKEBASE_DATABASE__"
+  - name: LAKEBASE_SCHEMA
+    value: "__SCHEMA__"
+  - name: ONLINE_TABLE_PREFIX
+    value: "__TABLE_PREFIX__"
+  # Where "Send burst" drops files (needs WRITE_VOLUME, attached as a resource)
+  - name: LANDING_PATH
+    value: "/Volumes/__CATALOG__/__SCHEMA__/__VOLUME__"

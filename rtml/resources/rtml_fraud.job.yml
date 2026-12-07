@@ -1,0 +1,68 @@
+resources:
+  jobs:
+    rtml_fraud:
+      name: rtml-fraud-setup-train-serve
+      description: >-
+        Creates the online feature store and the streaming Feature Views (several aggregations and windows) on transactions_silver, trains the fraud model
+        on them (point-in-time correct), registers it, and serves it on a Model Serving endpoint with automatic
+        online feature lookup. Ends with a scoring smoke test.
+      max_concurrent_runs: 1
+      timeout_seconds: 7200
+
+      tasks:
+        - task_key: setup_features
+          environment_key: ml
+          spark_python_task:
+            python_file: ../src/setup_features.py
+            parameters:
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --stream_features=${var.stream_features}
+              - --online_store=${var.online_store}
+
+        - task_key: train
+          depends_on:
+            - task_key: setup_features
+          environment_key: ml
+          spark_python_task:
+            python_file: ../src/train_and_register.py
+            parameters:
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --stream_features=${var.stream_features}
+
+        - task_key: serve
+          depends_on:
+            - task_key: train
+          environment_key: ml
+          spark_python_task:
+            python_file: ../src/deploy_endpoints.py
+            parameters:
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --stream_features=${var.stream_features}
+              - --endpoint_name=${var.endpoint_name}
+              - --feature_endpoint_name=${var.feature_endpoint_name}
+
+        - task_key: smoke_test
+          depends_on:
+            - task_key: serve
+          environment_key: ml
+          spark_python_task:
+            python_file: ../src/smoke_test.py
+            parameters:
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --stream_features=${var.stream_features}
+              - --endpoint_name=${var.endpoint_name}
+              - --feature_endpoint_name=${var.feature_endpoint_name}
+
+      environments:
+        - environment_key: ml
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-feature-engineering
+              - xgboost
+              - scikit-learn
+              - mlflow

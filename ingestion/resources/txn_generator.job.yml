@@ -1,0 +1,38 @@
+resources:
+  jobs:
+    txn_generator:
+      name: ${var.job_name}
+      description: >-
+        Writes a JSON file of synthetic card transactions to the landing Volume every interval_seconds.
+        The loop runs inside a single run and stops after duration_minutes. There is no schedule on purpose.
+
+      max_concurrent_runs: 1
+      timeout_seconds: 8100   # 135 min: safety net above the 120 min loop
+
+      # Job parameters: override per run, e.g.  databricks bundle run txn_generator --params duration_minutes=2
+      parameters:
+        - name: duration_minutes
+          default: "120"
+        - name: interval_seconds
+          default: "1"    # one file per second keeps the event-to-file wait short
+        - name: txns_per_file
+          default: "4"    # average (4 txns/s, same volume as 20 every 5 s); each file is +/- variation_pct of it
+        - name: variation_pct
+          default: "40"   # -40% to +40% of txns_per_file
+
+      tasks:
+        - task_key: generate
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/generator/txn_generator.py
+            parameters:
+              - --landing_path=/Volumes/${var.catalog}/${var.schema}/${var.volume}
+              - --duration_minutes={{job.parameters.duration_minutes}}
+              - --interval_seconds={{job.parameters.interval_seconds}}
+              - --txns_per_file={{job.parameters.txns_per_file}}
+              - --variation_pct={{job.parameters.variation_pct}}
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"

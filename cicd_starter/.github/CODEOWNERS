@@ -1,0 +1,7 @@
+# Platform / DevOps team owns deployment configuration
+/databricks.yml      @<org>/<platform-team>
+/.github/            @<org>/<platform-team>
+
+# Data science team owns features, training, and serving code
+/resources/          @<org>/<data-science-team>
+/src/                @<org>/<data-science-team>

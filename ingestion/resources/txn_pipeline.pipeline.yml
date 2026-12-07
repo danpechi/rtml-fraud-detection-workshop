@@ -1,0 +1,20 @@
+resources:
+  pipelines:
+    txn_pipeline:
+      name: ${var.pipeline_name}
+
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+
+      serverless: true
+      continuous: true          # always on: files are picked up within seconds of landing
+      development: false
+      channel: CURRENT
+
+      libraries:
+        - file:
+            path: ../src/pipeline/transactions.py
+
+      configuration:
+        landing_path: /Volumes/${var.catalog}/${var.schema}/${var.volume}
+        history_table: ${var.catalog}.${var.schema}.transactions_history

@@ -1,0 +1,7 @@
+resources:
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: ${var.schema}
+      name: ${var.volume}
+      comment: Landing zone for synthetic card transactions (JSON lines, one file every few seconds)

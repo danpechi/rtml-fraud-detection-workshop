@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTML live monitor</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --event: #2563eb; --window: #94a3b8; --lag: #f59e0b; --lag-max: #fcd34d;
+    --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --accent: #ff3621;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background: #0b2026; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header .flow { color: #9fb3b9; font-size: 12px; flex: 1; min-width: 240px; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.live { background: #dcfce7; color: var(--ok); } .pill.live::before { animation: pulse 1.4s infinite; }
+  .pill.stale { background: #fef3c7; color: var(--warn); }
+  .pill.error { background: #fee2e2; color: var(--bad); }
+  @keyframes pulse { 50% { opacity: .25; } }
+  main { padding: 18px 24px 40px; max-width: 1500px; margin: 0 auto; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .value { font-size: 30px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .value small { font-size: 14px; font-weight: 500; color: var(--muted); }
+  .kpi .note { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 14px; }
+  .stack { display: grid; gap: 14px; align-content: start; }
+  h2 { margin: 0 0 2px; font-size: 15px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .chart { position: relative; height: 230px; }
+  .chart.small { height: 170px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; }
+  td.num, th.num { text-align: right; }
+  .tag { padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .tag.event { background: #dbeafe; color: #1d4ed8; } .tag.window { background: #e2e8f0; color: #475569; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 3px; }
+  input[type=text] { width: 100%; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 7px; font: inherit; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { border: 1px solid #cbd5e1; background: #fff; border-radius: 7px; padding: 7px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #f8fafc; } button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #e02e1b; }
+  .hot { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .hot button { padding: 2px 8px; font-size: 12px; border-radius: 999px; }
+  .score { display: flex; align-items: baseline; gap: 12px; margin-top: 12px; }
+  .score .big { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .verdict { font-weight: 700; font-size: 13px; padding: 2px 10px; border-radius: 999px; }
+  .verdict.low { background: #dcfce7; color: var(--ok); } .verdict.mid { background: #fef3c7; color: var(--warn); } .verdict.high { background: #fee2e2; color: var(--bad); }
+  .bar { height: 10px; border-radius: 6px; background: #e2e8f0; overflow: hidden; margin-top: 6px; position: relative; }
+  .bar > span { display: block; height: 100%; width: 0; transition: width .4s; }
+  .status { font-size: 12px; color: var(--muted); min-height: 18px; margin-top: 8px; }
+  .status.good { color: var(--ok); font-weight: 600; } .status.bad { color: var(--bad); }
+  .feat td:first-child { color: #334155; } .feat td.up { color: var(--bad); font-weight: 600; } .feat td.down { color: var(--ok); }
+  .empty { color: var(--muted); padding: 18px 0; text-align: center; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 18px; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>RTML live monitor</h1>
+  <div class="flow">JSON file in the Volume → SDP (silver) → streaming materialization → <b>Lakebase online store</b> → feature &amp; model endpoints</div>
+  <span id="status" class="pill stale">connecting</span>
+</header>
+<main>
+  <section class="kpis">
+    <div class="card kpi"><div class="label">Row upserts in Lakebase</div><div class="value" id="k-upserts">–</div><div class="note">last 60 s · all online-store tables · source: Lakebase <code>commit_time</code></div></div>
+    <div class="card kpi"><div class="label">Last commit</div><div class="value" id="k-age">–</div><div class="note">seconds since the newest write · should stay under ~30 s while the SDP runs</div></div>
+    <div class="card kpi"><div class="label">Sync lag (p50 / p95)</div><div class="value" id="k-lag">–</div><div class="note">last 5 min · event time → committed in Lakebase · new-event writes only</div></div>
+    <div class="card kpi"><div class="label">Customers in online store</div><div class="value" id="k-cust">–</div><div class="note" id="k-tables">one row per customer (latest feature values)</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="stack">
+      <div class="card">
+        <h2>Lakebase is being updated continuously as the SDP commits new rows</h2>
+        <div class="sub">Row upserts per 10 s, last 10 min. Blue = new transactions arriving; grey = rolling windows moving forward without a new event. The in-progress 10 s bucket is left out. Commits arrive in micro-batches, so bars are uneven by nature.</div>
+        <div class="chart"><canvas id="c-upserts"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Sync lag: how far Lakebase trails the transaction clock</h2>
+        <div class="sub">Seconds from the event timestamp to the Lakebase commit, per 10 s bucket (average and worst row). The generator spreads event times over its 1 s file interval, so up to ~1 s of this is the file cadence itself.</div>
+        <div class="chart small"><canvas id="c-lag"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Latest writes</h2>
+        <div class="sub">Newest row upserts seen in Lakebase (one line per table write; a customer can appear once per feature table).</div>
+        <table id="t-latest"><thead><tr><th>Time (local)</th><th>Customer</th><th>Kind</th><th class="num">Lag (s)</th><th>Table</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <h2>Model simulator</h2>
+        <div class="sub">Scores a transaction with the live Lakebase features through the model endpoint.</div>
+        <label for="cust">Customer</label>
+        <input id="cust" type="text" autocomplete="off" spellcheck="false" placeholder="CUST_123">
+        <div class="hot" id="hot"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="b-new">New customer</button>
+          <button id="b-refresh">Refresh busiest</button>
+        </div>
+        <label for="amount">Transaction amount: <b id="amount-v">$900</b></label>
+        <input id="amount" type="range" min="1" max="2000" step="1" value="900">
+        <label class="row" style="margin:10px 0 0;color:inherit"><input id="online" type="checkbox" checked> Online (card-not-present) transaction</label>
+        <div class="row" style="margin-top:12px">
+          <button id="b-score" class="primary">Score now</button>
+          <button id="b-burst">Send card-testing burst (12 txns)</button>
+        </div>
+        <label class="row" style="margin:10px 0 0;color:inherit"><input id="auto" type="checkbox"> Auto-score every 3 s</label>
+        <div class="status" id="sim-status"></div>
+
+        <div class="score">
+          <div class="big" id="prob">–</div>
+          <span class="verdict low" id="verdict" hidden></span>
+        </div>
+        <div class="bar"><span id="bar"></span></div>
+        <div class="sub" id="lat" style="margin-top:6px"></div>
+      </div>
+
+      <div class="card">
+        <h2>Fraud probability over time</h2>
+        <div class="sub">One point per score. Red triangles mark the bursts you sent.</div>
+        <div class="chart small"><canvas id="c-score"></canvas></div>
+      </div>
+
+      <div class="card">
+        <h2>Live features used by the model</h2>
+        <div class="sub">Looked up from Lakebase through the feature serving endpoint. Red/green = changed since the previous score.</div>
+        <table class="feat" id="t-feat"><tbody><tr><td class="empty">Score a customer to see its features.</td></tr></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">Reads the Lakebase online store directly and calls the serving endpoints as the app's service principal. Bursts are written to the landing Volume (labeled fraud, same rule as the notebook) and flow through the SDP like any other file.</div>
+</main>
+
+<script src="/static/chart.umd.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false });
+const fmtInt = (n) => (n == null ? "–" : n.toLocaleString());
+Chart.defaults.font.size = 11;
+Chart.defaults.color = "#64748b";
+Chart.defaults.animation = false;
+
+// ---------------------------------------------------------------- charts
+const upsertChart = new Chart($("c-upserts"), {
+  type: "bar",
+  data: { labels: [], datasets: [
+    { label: "New events", data: [], backgroundColor: "#2563eb", stack: "s" },
+    { label: "Window expiry", data: [], backgroundColor: "#94a3b8", stack: "s" } ] },
+  options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } },
+    scales: { x: { stacked: true, ticks: { maxTicksLimit: 8 }, grid: { display: false } },
+              y: { stacked: true, beginAtZero: true, title: { display: true, text: "rows / 10 s" } } } },
+});
+const lagChart = new Chart($("c-lag"), {
+  type: "line",
+  data: { labels: [], datasets: [
+    { label: "Average", data: [], borderColor: "#f59e0b", backgroundColor: "#f59e0b", pointRadius: 0, borderWidth: 2, tension: .25, spanGaps: true },
+    { label: "Worst row", data: [], borderColor: "#fcd34d", pointRadius: 0, borderWidth: 1.5, borderDash: [4, 3], tension: .25, spanGaps: true } ] },
+  options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } },
+    scales: { x: { ticks: { maxTicksLimit: 8 }, grid: { display: false } }, y: { beginAtZero: true, title: { display: true, text: "seconds" } } } },
+});
+const scoreChart = new Chart($("c-score"), {
+  type: "line",
+  data: { datasets: [
+    { label: "Fraud probability", data: [], borderColor: "#dc2626", backgroundColor: "#dc2626", pointRadius: 3, borderWidth: 2, tension: .2 },
+    { label: "Burst sent", data: [], type: "scatter", pointStyle: "triangle", pointRadius: 7, backgroundColor: "#dc2626", borderColor: "#7f1d1d", showLine: false } ] },
+  options: { maintainAspectRatio: false, parsing: false,
+    plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } },
+    scales: { x: { type: "linear", ticks: { maxTicksLimit: 6, callback: (v) => fmtTime(v) }, grid: { display: false } },
+              y: { min: 0, max: 1, ticks: { callback: (v) => Math.round(v * 100) + "%" } } } },
+});
+
+// ---------------------------------------------------------------- live monitor
+let lastGoodAt = 0;
+async function refreshLive() {
+  try {
+    const r = await fetch("/api/live?minutes=10");
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    lastGoodAt = Date.now();
+    const s = d.series.slice(0, -1);   // the current bucket is still filling
+    const labels = s.map((p) => fmtTime(p.t));
+    upsertChart.data.labels = labels;
+    upsertChart.data.datasets[0].data = s.map((p) => p.events);
+    upsertChart.data.datasets[1].data = s.map((p) => p.windows);
+    upsertChart.update("none");
+    lagChart.data.labels = labels;
+    lagChart.data.datasets[0].data = s.map((p) => p.lag_avg);
+    lagChart.data.datasets[1].data = s.map((p) => p.lag_max);
+    lagChart.update("none");
+
+    const k = d.kpi;
+    $("k-upserts").textContent = fmtInt(k.upserts_60s);
+    $("k-age").innerHTML = k.last_commit_age_s == null ? "–" : `${k.last_commit_age_s.toFixed(0)}<small> s</small>`;
+    $("k-lag").innerHTML = k.lag_p50_s == null ? "–" : `${k.lag_p50_s}<small> / </small>${k.lag_p95_s}<small> s</small>`;
+    $("k-cust").textContent = fmtInt(k.customers);
+    $("k-tables").textContent = k.tables.length ? `one row per customer · online tables: ${k.tables.join(", ")}` : "online store tables not found yet";
+
+    const body = $("t-latest").querySelector("tbody");
+    body.replaceChildren(...d.latest.map((e) => {
+      const tr = document.createElement("tr");
+      const cells = [fmtTime(e.t), e.customer_id, null, e.lag_s == null ? "–" : e.lag_s.toFixed(1), e.table];
+      cells.forEach((c, i) => {
+        const td = document.createElement("td");
+        if (i === 2) { const t = document.createElement("span"); t.className = "tag " + (e.kind === "new event" ? "event" : "window"); t.textContent = e.kind; td.appendChild(t); }
+        else td.textContent = c;
+        if (i === 3) td.className = "num";
+        tr.appendChild(td);
+      });
+      return tr;
+    }));
+    const stale = k.last_commit_age_s != null && k.last_commit_age_s > 60;
+    setStatus(d.error ? "error" : stale ? "stale" : "live", d.error ? "Lakebase read error" : stale ? "no recent writes (is the SDP / generator running?)" : "live");
+  } catch (e) {
+    setStatus("error", "app unreachable");
+  }
+}
+function setStatus(kind, text) { const el = $("status"); el.className = "pill " + kind; el.textContent = text; }
+setInterval(() => { if (Date.now() - lastGoodAt > 8000) setStatus("error", "app unreachable"); }, 2000);
+
+// ---------------------------------------------------------------- simulator
+let prevFeatures = null, watch = null, autoTimer = null;
+const sim = (msg, cls = "") => { const el = $("sim-status"); el.textContent = msg; el.className = "status " + cls; };
+
+$("amount").addEventListener("input", () => { $("amount-v").textContent = "$" + Number($("amount").value).toLocaleString(); });
+
+async function loadHot() {
+  try {
+    const d = await (await fetch("/api/hot")).json();
+    $("hot").replaceChildren(...d.customers.slice(0, 8).map((c) => {
+      const b = document.createElement("button"); b.textContent = `${c.customer_id} (${c.txn_count_10m})`;
+      b.title = "transactions in the last 10 min"; b.onclick = () => { $("cust").value = c.customer_id; prevFeatures = null; scoreNow(); };
+      return b;
+    }));
+    if (!$("cust").value && d.customers.length) $("cust").value = d.customers[0].customer_id;
+  } catch (e) { /* the monitor shows connectivity problems */ }
+}
+$("b-refresh").onclick = loadHot;
+$("b-new").onclick = () => { $("cust").value = "CUST_APP" + Math.random().toString(16).slice(2, 8); prevFeatures = null; };
+
+function verdictFor(p) { return p >= 0.5 ? ["high", "HIGH RISK", "#dc2626"] : p >= 0.2 ? ["mid", "REVIEW", "#d97706"] : ["low", "LOW RISK", "#16a34a"]; }
+
+async function scoreNow() {
+  const customer_id = $("cust").value.trim();
+  if (!customer_id) return sim("Pick or type a customer first.", "bad");
+  $("b-score").disabled = true;
+  try {
+    const r = await fetch("/api/score", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customer_id, amount: Number($("amount").value), is_online: $("online").checked }) });
+    if (!r.ok) throw new Error((await r.json()).detail || r.status);
+    const d = await r.json();
+    const p = d.fraud_probability, [cls, label, color] = verdictFor(p);
+    $("prob").textContent = d.output_kind === "probability" ? (p * 100).toFixed(1) + "%" : (p ? "FRAUD" : "legit");
+    const v = $("verdict"); v.hidden = false; v.className = "verdict " + cls; v.textContent = label;
+    $("bar").style.width = Math.max(2, p * 100) + "%"; $("bar").style.background = color;
+    $("lat").textContent = `Feature lookup ${d.feature_ms} ms · model ${d.model_ms} ms (features read from Lakebase)`;
+    scoreChart.data.datasets[0].data.push({ x: d.scored_at, y: p });
+    if (scoreChart.data.datasets[0].data.length > 120) scoreChart.data.datasets[0].data.shift();
+    scoreChart.update("none");
+    renderFeatures(d.features);
+    checkWatch(d);
+  } catch (e) { sim("Score failed: " + e.message, "bad"); }
+  finally { $("b-score").disabled = false; }
+}
+$("b-score").onclick = () => { prevFeatures = null; scoreNow(); };
+
+function renderFeatures(f) {
+  const keys = Object.keys(f).sort();
+  const body = $("t-feat").querySelector("tbody");
+  if (!keys.length) { body.innerHTML = '<tr><td class="empty">No features yet for this customer (no transactions seen).</td></tr>'; return; }
+  body.replaceChildren(...keys.map((k) => {
+    const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td");
+    a.textContent = k; const val = f[k];
+    b.className = "num"; b.textContent = val == null ? "–" : (Number.isInteger(val) ? val : Number(val).toFixed(2));
+    if (prevFeatures && prevFeatures[k] != null && val != null && val !== prevFeatures[k]) b.className += val > prevFeatures[k] ? " up" : " down";
+    tr.append(a, b); return tr;
+  }));
+  prevFeatures = f;
+}
+
+$("b-burst").onclick = async () => {
+  const customer_id = $("cust").value.trim();
+  if (!customer_id) return sim("Pick or type a customer first.", "bad");
+  $("b-burst").disabled = true;
+  try {
+    await scoreNow();   // baseline score before the burst
+    const base = (prevFeatures && prevFeatures.txn_count_10m) || 0;
+    const r = await fetch("/api/burst", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ customer_id, n: 12 }) });
+    if (!r.ok) throw new Error((await r.json()).detail || r.status);
+    const d = await r.json();
+    watch = { customer_id, sentAt: d.sent_at, base };
+    scoreChart.data.datasets[1].data.push({ x: d.sent_at, y: 0.02 });
+    scoreChart.update("none");
+    sim(`Burst of ${d.rows} transactions sent. Watching it reach Lakebase…`);
+    $("auto").checked = true; startAuto();
+  } catch (e) { sim("Burst failed: " + e.message, "bad"); }
+  finally { $("b-burst").disabled = false; }
+};
+
+function checkWatch(d) {
+  if (!watch || d.customer_id !== watch.customer_id) return;
+  const n = d.features.txn_count_10m || 0;
+  if (n > watch.base) {
+    sim(`Burst visible in Lakebase after ${((d.scored_at - watch.sentAt) / 1000).toFixed(0)} s (txn_count_10m ${watch.base} → ${n}). Score updated.`, "good");
+    watch = null;
+  } else if (d.scored_at - watch.sentAt > 120000) {
+    sim("The burst hasn't shown up after 2 min. Is the SDP pipeline running?", "bad"); watch = null;
+  }
+}
+
+function startAuto() { clearInterval(autoTimer); autoTimer = setInterval(scoreNow, 3000); }
+$("auto").onchange = () => { if ($("auto").checked) { startAuto(); scoreNow(); } else clearInterval(autoTimer); };
+
+refreshLive(); setInterval(refreshLive, 2000);
+loadHot();
+</script>
+</body>
+</html>
