@@ -12,7 +12,7 @@ import pyspark.sql.functions as F
 from mlflow.tracking import MlflowClient
 from pyspark.sql import SparkSession
 from sklearn.preprocessing import FunctionTransformer
-from sklearn.metrics import classification_report, roc_auc_score
+from sklearn.metrics import average_precision_score, classification_report, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
@@ -79,9 +79,18 @@ model = Pipeline([
 
 with mlflow.start_run(run_name="fraud_xgboost_feature_views"):
     model.fit(X_train, y_train)
-    auc = roc_auc_score(y_test, model.predict_proba(X_test)[:, 1])
+    p_test = model.predict_proba(X_test)[:, 1]
+    auc = roc_auc_score(y_test, p_test)
     mlflow.log_metric("auc_roc", auc)
+    # PR-AUC (average precision) is the more honest headline with ~0.5% positives: a random model scores the
+    # fraud rate, not 0.5. The live monitor app shows both, next to the fraud rate for scale.
+    mlflow.log_metric("pr_auc", average_precision_score(y_test, p_test))
+    mlflow.log_metric("fraud_rate", float(y.mean()))
     mlflow.log_metric("training_rows", len(pdf))
+    mlflow.log_metric("test_rows", len(y_test))
+    # Feature importance as metrics (importance_<feature>), so the app can show it without downloading artifacts
+    for name, value in zip(MODEL_COLS, model.named_steps["xgb"].feature_importances_):
+        mlflow.log_metric(f"importance_{name}", float(value))
     fe.log_model(
         model=model, artifact_path="fraud_model", flavor=mlflow.sklearn,
         training_set=training_set, registered_model_name=model_name,

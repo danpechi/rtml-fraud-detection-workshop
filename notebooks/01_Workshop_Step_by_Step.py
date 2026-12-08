@@ -97,7 +97,7 @@
 
 # COMMAND ----------
 
-# MAGIC # %pip install -q databricks-feature-engineering "databricks-sdk>=0.81.0"
+# %pip install -q databricks-feature-engineering "databricks-sdk>=0.81.0"
 
 # COMMAND ----------
 
@@ -1223,6 +1223,7 @@ display(hops)
 # Then the streaming materialization adds ~6 s (a managed micro-batch every ~5 s), so event -> Lakebase is ~9 s.
 
 # COMMAND ----------
+
 # MAGIC %md
 # MAGIC ## 📊 Lab 5d: Deploy the live monitor app
 # MAGIC
@@ -1254,6 +1255,8 @@ from deploy_app import deploy_app
 APP_URL = deploy_app(
     app_name=APP_NAME, catalog=catalog_name, schema=schema_name, volume=LANDING_VOLUME,
     online_store=ONLINE_STORE_NAME, model_endpoint=ENDPOINT_NAME, feature_endpoint=FEATURE_ENDPOINT_NAME,
+    # For the app's Feature store and Architecture tabs: the feature list, and what to link to
+    stream_features=STREAM_FEATURES, pipeline_name=PIPELINE_NAME, job_names=[GENERATOR_JOB_NAME],
 )
 displayHTML(f'<a href="{APP_URL}" target="_blank" style="font-size:18px">▶ Open the live monitor</a>')
 

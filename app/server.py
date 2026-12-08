@@ -306,6 +306,18 @@ def burst(body: BurstIn):
     return {"customer_id": body.customer_id, "rows": body.n, "file": name, "sent_at": time.time() * 1000}
 
 
+CONTEXT_FILE = Path(__file__).parent / "context.json"   # written by deploy_app.py: links, model metrics, features
+
+
+@app.get("/api/context")
+def context():
+    """Names, links (MLflow experiment and run, model, pipeline, jobs, tables, endpoints), metrics and the feature list."""
+    try:
+        return json.loads(CONTEXT_FILE.read_text())
+    except FileNotFoundError:
+        return {"missing": True, "features": [], "resources": [], "links": {}, "model": {}}
+
+
 @app.get("/api/health")
 def health():
     return {"ok": STATE["error"] is None, "tables": list(STATE["tables"]), "error": STATE["error"]}

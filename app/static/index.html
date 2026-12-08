@@ -62,15 +62,53 @@
   .empty { color: var(--muted); padding: 18px 0; text-align: center; }
   .foot { color: var(--muted); font-size: 12px; margin-top: 18px; }
   @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+  /* tabs */
+  nav.tabs { display: flex; gap: 4px; }
+  nav.tabs button { background: transparent; border: 1px solid transparent; color: #cbd5e1; font-weight: 600; padding: 6px 12px; }
+  nav.tabs button:hover { background: #123038; }
+  nav.tabs button.active { background: #fff; color: #0b2026; }
+  .lead { color: #334155; max-width: 1050px; margin: 0 0 14px; }
+  a { color: #1d4ed8; }
+  /* architecture flow + step cards */
+  .flowbox { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .fbox { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 10px;
+          padding: 10px 12px; flex: 1; min-width: 140px; text-align: center; text-decoration: none; color: inherit; }
+  a.fbox:hover { box-shadow: 0 2px 10px rgba(15, 23, 42, .12); }
+  .fbox .ft { font-weight: 700; font-size: 13px; margin-bottom: 3px; }
+  .fbox .fd { color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .fbox .fl { font-size: 11px; color: #1d4ed8; margin-top: 5px; }
+  .farrow { display: flex; align-items: center; color: var(--accent); font-size: 18px; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
+  .step h3 { margin: 0 0 4px; font-size: 14px; } .step .n { color: var(--accent); font-weight: 700; margin-right: 4px; }
+  .step p { margin: 4px 0 0; color: #334155; font-size: 13px; }
+  code { background: #f1f5f9; padding: 0 4px; border-radius: 4px; font-size: 12px; }
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
+  .metric .value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .metric .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  ul.tight { margin: 6px 0 0; padding-left: 18px; color: #334155; font-size: 13px; line-height: 1.55; }
+  .linkrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .linkrow a { border: 1px solid #cbd5e1; border-radius: 7px; padding: 4px 10px; text-decoration: none; font-size: 12px; background: #fff; }
+  .imp { display: inline-block; height: 8px; background: var(--accent); border-radius: 4px; vertical-align: middle; margin-right: 6px; }
+  .kind { padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .kind.stream { background: #dbeafe; color: #1d4ed8; } .kind.request { background: #fef3c7; color: #92400e; }
+  .warnbox { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; color: #92400e; font-size: 13px; margin-bottom: 12px; }
+  @media (max-width: 1000px) { .steps, .cols2, .metrics { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
 <header>
   <h1>RTML live monitor</h1>
   <div class="flow">JSON file in the Volume → SDP (silver) → streaming materialization → <b>Lakebase online store</b> → feature &amp; model endpoints</div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="live" class="active">Live monitor</button>
+    <button data-tab="features">Feature store</button>
+    <button data-tab="arch">Architecture &amp; model</button>
+  </nav>
   <span id="status" class="pill stale">connecting</span>
 </header>
 <main>
+<div id="tab-live" class="tab">
   <section class="kpis">
     <div class="card kpi"><div class="label">Row upserts in Lakebase</div><div class="value" id="k-upserts">–</div><div class="note">last 60 s · all online-store tables · source: Lakebase <code>commit_time</code></div></div>
     <div class="card kpi"><div class="label">Last commit</div><div class="value" id="k-age">–</div><div class="note">seconds since the newest write · should stay under ~30 s while the SDP runs</div></div>
@@ -141,6 +179,102 @@
   </section>
 
   <div class="foot">Reads the Lakebase online store directly and calls the serving endpoints as the app's service principal. Bursts are written to the landing Volume (labeled fraud, same rule as the notebook) and flow through the SDP like any other file.</div>
+</div>
+
+<!-- ============================================================== Feature store tab -->
+<div id="tab-features" class="tab" hidden>
+  <div class="warnbox" id="ctx-missing-f" hidden>No <code>context.json</code> found: redeploy the app with <code>app/deploy_app.py</code> (or the <code>deploy_app</code> task of the setup job) to fill in the model and the links.</div>
+  <p class="lead">The model never computes a feature itself. Every input is defined once as a <b>Feature View</b> in Unity Catalog,
+    kept fresh in the <b>Lakebase online store</b> by a streaming pipeline, and used <b>the same way</b> for training and for serving.
+    That's what removes train/serve skew and lets callers send just a customer ID.</p>
+  <div class="steps">
+    <div class="card step"><h3><span class="n">1</span>Define</h3>
+      <p>Feature Views on a <code>DeltaTableSource</code> over <code>transactions_silver</code>, keyed on <code>customer_id</code>, time series on <code>transaction_timestamp</code>, rolling windows from 1 minute to 24 hours.</p></div>
+    <div class="card step"><h3><span class="n">2</span>Materialize</h3>
+      <p><code>materialize_features(..., StreamingMode())</code> starts a managed pipeline that reads silver's change data feed and upserts one row per customer into the online tables <code id="f-prefix">fraud_stream_online_*</code> in Lakebase.</p></div>
+    <div class="card step"><h3><span class="n">3</span>Train</h3>
+      <p><code>create_training_set</code> joins each labeled transaction to the feature values <b>as they were at that moment</b> (point in time), computed from the same silver table. No leakage, no offline copy to keep in sync.</p></div>
+    <div class="card step"><h3><span class="n">4</span>Serve</h3>
+      <p><code>fe.log_model</code> records which Feature Views the model uses. The serving endpoint looks them up in Lakebase by itself: the caller sends only <code>customer_id</code>, the timestamp, the amount and <code>is_online</code>.</p></div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <h2>The features the model uses</h2>
+    <div class="sub" id="f-sub">Importance comes from the training run behind the served model version. Live value = the last customer you scored in the Live monitor tab.</div>
+    <table id="t-features"><thead><tr><th>Feature</th><th>Type</th><th>Aggregation</th><th>Column</th><th>Window</th><th>What it catches</th><th>Importance</th><th class="num">Live value <span id="f-cust"></span></th></tr></thead>
+      <tbody><tr><td class="empty" colspan="8">Loading…</td></tr></tbody></table>
+    <div class="linkrow" id="f-links"></div>
+  </div>
+
+  <div class="cols2">
+    <div class="card">
+      <h2>Where the labels come from</h2>
+      <div class="sub">The data is synthetic: two planted rules decide what's fraud.</div>
+      <ul class="tight">
+        <li><b>Risky segment:</b> an online transaction over $1,200 is fraud 2% of the time; everything else is legitimate (about 0.3% of rows). The live generator uses this rule too.</li>
+        <li><b>Card-testing bursts:</b> 150 customers × 12 online transactions within 10 minutes, all labeled fraud (1,800 history rows). The <i>Send burst</i> button and the notebook's Lab 5b drop the same pattern live.</li>
+        <li>About 0.5% of all rows end up labeled fraud. In production the label would arrive days later, as a chargeback.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Which feature catches which rule</h2>
+      <ul class="tight">
+        <li><code>transaction_amount</code> + <code>is_online</code> (sent with the request) carry the risky-segment rule.</li>
+        <li>The short-window counts (<code>txn_count_1m</code>, <code>txn_count_10m</code>) and sums catch bursts: a dozen transactions in minutes stands out against a customer's normal rhythm.</li>
+        <li>The 1 h / 24 h averages, maxima and standard deviation give the customer's baseline, so the same amount can look normal for one customer and odd for another.</li>
+        <li>Watch it live: send a burst in the Live monitor tab and see <code>txn_count_10m</code> and the score jump within seconds.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================== Architecture tab -->
+<div id="tab-arch" class="tab" hidden>
+  <div class="warnbox" id="ctx-missing-a" hidden>No <code>context.json</code> found: redeploy the app with <code>app/deploy_app.py</code> to fill in the model metrics and the links.</div>
+  <p class="lead">Real-time fraud scoring without Kafka: files land in a Volume, a continuous Spark Declarative Pipeline turns them into a Delta table,
+    streaming Feature Views keep Lakebase fresh, and Model Serving scores with features that are seconds old. Every box links to the real object in the workspace.</p>
+  <div class="flowbox" id="arch-flow"></div>
+
+  <div class="cols2">
+    <div class="card">
+      <h2>The model</h2>
+      <div class="sub" id="m-sub">XGBoost trained on the Feature Views, logged with feature lineage, registered in Unity Catalog.</div>
+      <div class="metrics">
+        <div class="metric"><div class="label">AUC-ROC</div><div class="value" id="m-auc">–</div></div>
+        <div class="metric"><div class="label">PR-AUC</div><div class="value" id="m-pr">–</div></div>
+        <div class="metric"><div class="label">Fraud rate</div><div class="value" id="m-rate">–</div></div>
+        <div class="metric"><div class="label">Training rows</div><div class="value" id="m-rows">–</div></div>
+      </div>
+      <div class="linkrow" id="m-links"></div>
+    </div>
+    <div class="card">
+      <h2>How to read these numbers</h2>
+      <ul class="tight">
+        <li><b>High by construction.</b> The labels come from two planted rules; the score says the model found them, not how it would do on real fraud.</li>
+        <li><b>PR-AUC is the honest headline.</b> With about 0.5% fraud, a random model gets an AUC-ROC of 0.5 but a PR-AUC equal to the fraud rate. Compare PR-AUC with the fraud rate next to it.</li>
+        <li><b>Random split.</b> Test rows are a random 20%, not a later time period, and rows of the same burst land on both sides, so the score is optimistic. In production, validate on a later window.</li>
+        <li><b>Ceiling.</b> The risky-segment rule is a 2% coin flip, so part of the fraud can't be predicted by any model.</li>
+        <li><b>The real proof is live:</b> a burst moves the features and the score within about 12 s (Live monitor tab).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="cols2">
+    <div class="card">
+      <h2>Why an online feature store</h2>
+      <ul class="tight">
+        <li>The endpoint looks the features up in Lakebase by customer ID: no joins or aggregations at request time, and callers don't need to know the features.</li>
+        <li>One definition per feature for training (point in time) and serving (latest value): no train/serve skew.</li>
+        <li>Freshness, measured: event → silver about 2.5 s, → Lakebase about 9 s (p50), → endpoint about 12 s. Sub-second needs a Kafka source in real-time mode; this design needs only a Volume.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Everything in the workspace</h2>
+      <table id="t-res"><thead><tr><th>Object</th><th>What it is</th></tr></thead><tbody><tr><td class="empty" colspan="2">Loading…</td></tr></tbody></table>
+    </div>
+  </div>
+  <div class="foot" id="ctx-at"></div>
+</div>
 </main>
 
 <script src="/static/chart.umd.min.js"></script>
@@ -289,6 +423,7 @@ function renderFeatures(f) {
     tr.append(a, b); return tr;
   }));
   prevFeatures = f;
+  updateFeatureLive(f);
 }
 
 $("b-burst").onclick = async () => {
@@ -324,8 +459,107 @@ function checkWatch(d) {
 function startAuto() { clearInterval(autoTimer); autoTimer = setInterval(scoreNow, 3000); }
 $("auto").onchange = () => { if ($("auto").checked) { startAuto(); scoreNow(); } else clearInterval(autoTimer); };
 
+// ---------------------------------------------------------------- tabs
+$("tabs").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-tab]"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + b.dataset.tab; });
+});
+
+// ---------------------------------------------------------------- context: feature list, model metrics, links
+let CTX = null;
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "href") { if (typeof v === "string" && /^https:\/\//.test(v)) { e.href = v; e.target = "_blank"; e.rel = "noopener"; } }
+    else if (k === "class") e.className = v; else if (k === "style") e.style.cssText = v; else e[k] = v;
+  }
+  kids.flat().forEach((c) => c != null && e.append(c instanceof Node ? c : document.createTextNode(String(c))));
+  return e;
+}
+const link = (label, url) => url ? el("a", { href: url }, label) : null;
+const pct = (v, d = 1) => v == null ? "–" : (v * 100).toFixed(d) + "%";
+
+async function loadContext() {
+  try { CTX = await (await fetch("/api/context")).json(); } catch (e) { CTX = { missing: true, features: [], resources: [], links: {}, model: {} }; }
+  $("ctx-missing-f").hidden = $("ctx-missing-a").hidden = !CTX.missing;
+  renderFeatureTable(); renderArchitecture();
+}
+
+function renderFeatureTable() {
+  const L = CTX.links || {}, imp = (CTX.model && CTX.model.importance) || {};
+  const maxImp = Math.max(0.0001, ...Object.values(imp));
+  if (CTX.names && CTX.names.table_prefix) $("f-prefix").textContent = CTX.names.table_prefix + "_*";
+  const feats = (CTX.features || []).slice().sort((a, b) => (imp[b.name] || 0) - (imp[a.name] || 0));
+  const body = $("t-features").querySelector("tbody");
+  if (!feats.length) { body.replaceChildren(el("tr", {}, el("td", { class: "empty", colSpan: 8 }, "No feature list yet (redeploy the app)."))); return; }
+  body.replaceChildren(...feats.map((f) => {
+    const v = imp[f.name];
+    const impCell = v == null ? "–" : [el("span", { class: "imp", style: `width:${Math.round(60 * v / maxImp)}px` }), (v * 100).toFixed(1) + "%"];
+    return el("tr", {},
+      el("td", {}, el("code", {}, f.name)),
+      el("td", {}, el("span", { class: "kind " + f.kind }, f.kind === "stream" ? "streaming" : "request")),
+      el("td", {}, f.op), el("td", {}, f.column), el("td", {}, f.window), el("td", {}, f.signal),
+      el("td", {}, impCell), el("td", { class: "num", id: "fv-" + f.name }, "–"));
+  }));
+  $("f-links").replaceChildren(...[
+    link("Feature Views in Catalog Explorer", L.schema), link("Source table: transactions_silver", L.silver),
+    link("Feature serving endpoint", L.feature_endpoint), link("Training run (importance)", L.run),
+  ].filter(Boolean));
+  if (prevFeatures) updateFeatureLive(prevFeatures);
+}
+
+function updateFeatureLive(f) {
+  const cust = $("cust").value.trim();
+  $("f-cust").textContent = cust ? "(" + cust + ")" : "";
+  const req = { transaction_amount: "$" + Number($("amount").value).toLocaleString(), is_online: $("online").checked ? "1" : "0" };
+  (CTX && CTX.features || []).forEach((feat) => {
+    const cell = $("fv-" + feat.name); if (!cell) return;
+    const val = feat.kind === "request" ? req[feat.name] : f[feat.name];
+    cell.textContent = val == null ? "–" : (typeof val === "number" ? (Number.isInteger(val) ? val : val.toFixed(2)) : val);
+  });
+}
+
+function renderArchitecture() {
+  const L = CTX.links || {}, N = CTX.names || {}, M = CTX.model || {}, m = M.metrics || {};
+  const boxes = [
+    ["Generator Job", "A JSON file of synthetic transactions every second", L.generator_job],
+    ["Landing Volume", "Unity Catalog Volume: the files land here", L.volume],
+    ["Continuous SDP", "Auto Loader → bronze → silver, 1 s triggers", L.pipeline],
+    ["transactions_silver", "History + live events, change data feed on", L.silver],
+    ["Streaming Feature Views", `${(CTX.features || []).filter((f) => f.kind === "stream").length || 13} rolling aggregations per customer`, L.schema],
+    ["Lakebase online store", N.online_store || "Postgres, one row per customer", null],
+    ["Model Serving", `${N.model_endpoint || "model endpoint"}: automatic feature lookup`, L.model_endpoint],
+    ["This app", "Charts Lakebase, scores, sends bursts", null],
+  ];
+  const flow = [];
+  boxes.forEach(([t, d, url], i) => {
+    if (i) flow.push(el("div", { class: "farrow" }, "→"));
+    flow.push(el(url ? "a" : "div", { class: "fbox", href: url }, el("div", { class: "ft" }, t), el("div", { class: "fd" }, d), url ? el("div", { class: "fl" }, "open ↗") : null));
+  });
+  $("arch-flow").replaceChildren(...flow);
+
+  $("m-auc").textContent = m.auc_roc == null ? "–" : m.auc_roc.toFixed(3);
+  $("m-pr").textContent = m.pr_auc == null ? "–" : m.pr_auc.toFixed(3);
+  $("m-rate").textContent = pct(m.fraud_rate, 2);
+  $("m-rows").textContent = fmtInt(m.training_rows == null ? null : Math.round(m.training_rows));
+  $("m-sub").textContent = M.name ? `${M.name}${M.version ? " · version " + M.version : ""}${M.alias ? " (" + M.alias + ")" : ""} · XGBoost on the Feature Views, logged with feature lineage.` : $("m-sub").textContent;
+  if (m.auc_roc != null && m.pr_auc == null) $("m-pr").title = "Not logged by this run: retrain with rtml/src/train_and_register.py";
+  $("m-links").replaceChildren(...[
+    link("MLflow experiment", L.experiment), link("Training run", L.run),
+    link("Registered model", L.model_version || L.model), link("Serving endpoint", L.model_endpoint),
+  ].filter(Boolean));
+
+  const body = $("t-res").querySelector("tbody");
+  const res = CTX.resources || [];
+  body.replaceChildren(...(res.length ? res.map((r) => el("tr", {}, el("td", {}, link(r.label, r.url) || r.label), el("td", {}, r.detail)))
+    : [el("tr", {}, el("td", { class: "empty", colSpan: 2 }, "No links yet (redeploy the app)."))]));
+  $("ctx-at").textContent = CTX.generated_at ? `Links and metrics captured at deploy time (${new Date(CTX.generated_at).toLocaleString()}). Redeploy the app after retraining to refresh them.` : "";
+}
+
 refreshLive(); setInterval(refreshLive, 2000);
 loadHot();
+loadContext();
 </script>
 </body>
 </html>

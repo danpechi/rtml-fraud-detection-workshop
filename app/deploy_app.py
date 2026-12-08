@@ -7,6 +7,11 @@ What it does
      database and the landing Volume.
   4. Deploys it, then grants the app's service principal read access to the online tables in Lakebase.
 
+It also writes context.json next to the app code: links to the MLflow experiment and run, the registered model,
+the pipeline, jobs, tables and endpoints, the model's metrics and the feature list. The Feature store and
+Architecture tabs read it. It's resolved here, as you, because the app's service principal can't read the
+experiment or the jobs. Re-run this script after retraining to refresh it.
+
 Use it from the workshop notebook (Lab 7) or from a terminal:
 
     python app/deploy_app.py --app-name rtml-monitor-jane --catalog main --schema rtml_workshop \
@@ -19,8 +24,10 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from databricks.sdk import WorkspaceClient
@@ -32,7 +39,169 @@ from databricks.sdk.service.apps import (
 from databricks.sdk.service.workspace import ImportFormat
 
 APP_DIR = Path(__file__).resolve().parent
-SKIP = {"__pycache__", ".databricks", "deploy_app.py", "app.template.yaml", ".gitignore"}
+SKIP = {"__pycache__", ".databricks", "deploy_app.py", "app.template.yaml", ".gitignore", "context.json"}
+
+# Same default as rtml/databricks.yml (name=operator:column:window, comma-separated)
+DEFAULT_STREAM_FEATURES = (
+    "txn_count_1m=count:transaction_id:1m, txn_count_10m=count:transaction_id:10m, "
+    "txn_count_1h=count:transaction_id:1h, txn_count_6h=count:transaction_id:6h, "
+    "txn_count_24h=count:transaction_id:24h, amount_sum_10m=sum:transaction_amount:10m, "
+    "amount_sum_1h=sum:transaction_amount:1h, amount_sum_24h=sum:transaction_amount:24h, "
+    "amount_avg_1h=avg:transaction_amount:1h, amount_avg_24h=avg:transaction_amount:24h, "
+    "amount_max_1h=max:transaction_amount:1h, amount_max_24h=max:transaction_amount:24h, "
+    "amount_std_24h=std:transaction_amount:24h"
+)
+OPS = {   # operator -> (label, what it catches)
+    "count": ("Count", "Velocity: many attempts in a short time, the card-testing pattern"),
+    "sum": ("Sum", "Cash-out: a lot of money spent in a short time"),
+    "avg": ("Average", "The customer's usual ticket size, to compare the current amount with"),
+    "min": ("Min", "Tiny test charges before a big one"),
+    "max": ("Max", "One unusually large purchase"),
+    "std": ("Std. deviation", "Erratic spending compared with the customer's normal pattern"),
+}
+UNITS = {"m": "minute", "h": "hour", "d": "day"}
+REQUEST_FEATURES = [
+    {"name": "transaction_amount", "kind": "request", "op": "Request field", "column": "transaction_amount",
+     "window": "-", "signal": "Sent by the caller. High online amounts carry most of the synthetic label"},
+    {"name": "is_online", "kind": "request", "op": "Request field", "column": "is_online",
+     "window": "-", "signal": "Sent by the caller. Card-not-present transactions are the risky ones"},
+]
+
+
+def parse_stream_features(spec) -> list[dict]:
+    """'name=op:column:window,...' (or the notebook's {name: (op, column, timedelta)}) -> feature descriptions."""
+    items = []
+    if isinstance(spec, dict):
+        for name, (op, column, window) in spec.items():
+            minutes = int(window.total_seconds() // 60)
+            w = (f"{minutes // 1440}d" if minutes % 1440 == 0 and minutes > 1440   # 24 h stays "24 hours"
+                 else f"{minutes // 60}h" if minutes % 60 == 0 else f"{minutes}m")
+            items.append((name, op, column, w))
+    else:
+        for item in filter(None, (i.strip() for i in spec.split(","))):
+            name, rest = item.split("=")
+            op, column, w = rest.split(":")
+            items.append((name.strip(), op.strip(), column.strip(), w.strip()))
+    out = []
+    for name, op, column, w in items:
+        n, unit = int(w[:-1]), UNITS[w[-1]]
+        label, signal = OPS.get(op, (op, ""))
+        out.append({"name": name, "kind": "stream", "op": label, "column": column,
+                    "window": f"{n} {unit}{'' if n == 1 else 's'}", "signal": signal})
+    return out
+
+
+def _try(fn, default=None):
+    try:
+        return fn()
+    except Exception as e:   # a missing link shouldn't stop the deploy
+        print(f"   (context: skipped {getattr(fn, '__name__', 'lookup')}: {type(e).__name__}: {str(e)[:120]})")
+        return default
+
+
+def build_context(w: WorkspaceClient, *, catalog: str, schema: str, volume: str, online_store: str,
+                  model_endpoint: str, feature_endpoint: str, table_prefix: str, stream_features=None,
+                  pipeline_name: str | None = None, job_names: list[str] | None = None) -> dict:
+    """Everything the app's Feature store and Architecture tabs show: names, links, model metrics, features."""
+    host = w.config.host.rstrip("/")
+    model_name = f"{catalog}.{schema}.fraud_detection_model"
+    explore = f"{host}/explore/data"
+    links = {}
+
+    # ---- Model: champion (or latest) version -> MLflow run -> experiment and metrics
+    def model_version():
+        try:
+            return w.model_versions.get_by_alias(model_name, "champion"), "champion"
+        except Exception:
+            versions = list(w.model_versions.list(model_name))
+            return max(versions, key=lambda v: int(v.version)), None
+    mv_alias = _try(model_version, (None, None))
+    mv, alias = mv_alias
+    model = {"name": model_name, "version": None, "alias": alias, "metrics": {}, "importance": {}}
+    links["model"] = f"{explore}/models/{catalog}/{schema}/fraud_detection_model"
+    if mv is not None:
+        model["version"] = int(mv.version)
+        links["model_version"] = f"{links['model']}/version/{mv.version}"
+        run = _try(lambda: w.experiments.get_run(mv.run_id).run) if mv.run_id else None
+        if run is not None:
+            exp_id = run.info.experiment_id
+            metrics = {m.key: m.value for m in (run.data.metrics or [])}
+            model["metrics"] = {k: v for k, v in metrics.items() if not k.startswith("importance_")}
+            model["importance"] = {k[len("importance_"):]: v for k, v in metrics.items() if k.startswith("importance_")}
+            model["run_name"] = run.info.run_name
+            model["experiment_name"] = _try(lambda: w.experiments.get_experiment(exp_id).experiment.name)
+            links["experiment"] = f"{host}/ml/experiments/{exp_id}"
+            links["run"] = f"{host}/ml/experiments/{exp_id}/runs/{run.info.run_id}"
+
+    # ---- Pipeline and jobs (optional: only when their names are given)
+    resources = []
+    if pipeline_name:
+        p = _try(lambda: next(iter(w.pipelines.list_pipelines(filter=f"name LIKE '{pipeline_name}'")), None))
+        if p is not None:
+            links["pipeline"] = f"{host}/pipelines/{p.pipeline_id}"
+            resources.append({"group": "Ingestion", "label": f"Pipeline {pipeline_name}", "url": links["pipeline"],
+                              "detail": "Continuous SDP: Auto Loader -> bronze -> silver (change data feed on)"})
+    for name in job_names or []:
+        j = _try(lambda: next(iter(w.jobs.list(name=name)), None))
+        if j is not None:
+            url = f"{host}/jobs/{j.job_id}"
+            if "generator" in name:
+                links["generator_job"] = url
+                detail = "Writes a JSON file of synthetic transactions into the landing Volume every second"
+            elif "setup-all" in name:
+                detail = "One-go setup: history, feed, Feature Views, training, serving, this app"
+            else:
+                links["model_job"] = url
+                detail = "Feature Views + online store, training, serving endpoints, smoke test"
+            resources.append({"group": "Jobs", "label": f"Job {name}", "url": url, "detail": detail})
+
+    # ---- Unity Catalog objects and endpoints (links by name, no lookup needed)
+    links.update({
+        "schema": f"{explore}/{catalog}/{schema}",
+        "volume": f"{explore}/volumes/{catalog}/{schema}/{volume}",
+        "history": f"{explore}/{catalog}/{schema}/transactions_history",
+        "bronze": f"{explore}/{catalog}/{schema}/transactions_raw",
+        "silver": f"{explore}/{catalog}/{schema}/transactions_silver",
+        "model_endpoint": f"{host}/ml/endpoints/{model_endpoint}",
+        "feature_endpoint": f"{host}/ml/endpoints/{feature_endpoint}",
+    })
+    resources += [
+        {"group": "Data", "label": f"Volume {catalog}.{schema}.{volume}", "url": links["volume"],
+         "detail": "Landing zone for the JSON files"},
+        {"group": "Data", "label": "transactions_history", "url": links["history"],
+         "detail": "90 days of labeled synthetic transactions (the training base)"},
+        {"group": "Data", "label": "transactions_raw (bronze)", "url": links["bronze"], "detail": "The files as they arrived"},
+        {"group": "Data", "label": "transactions_silver", "url": links["silver"],
+         "detail": "History + live events. Source of every Feature View and of the training labels"},
+        {"group": "Features", "label": f"Schema {catalog}.{schema}", "url": links["schema"],
+         "detail": "The Feature Views are registered here, next to the tables and the model"},
+        {"group": "Model", "label": f"Model {model_name}", "url": links.get("model_version", links["model"]),
+         "detail": f"Unity Catalog model, served version {model['version']}" if model["version"] else "Unity Catalog model"},
+    ]
+    if "experiment" in links:
+        resources += [
+            {"group": "Model", "label": f"MLflow experiment {model.get('experiment_name') or ''}".strip(),
+             "url": links["experiment"], "detail": "Every training run, its metrics and the logged model"},
+            {"group": "Model", "label": f"MLflow run {model.get('run_name') or ''}".strip(), "url": links["run"],
+             "detail": "The run behind the served version: metrics, parameters, feature lineage"},
+        ]
+    resources += [
+        {"group": "Serving", "label": f"Model endpoint {model_endpoint}", "url": links["model_endpoint"],
+         "detail": "Scores a transaction; looks the live features up in the online store by itself"},
+        {"group": "Serving", "label": f"Feature endpoint {feature_endpoint}", "url": links["feature_endpoint"],
+         "detail": "Returns the raw live feature values for a customer"},
+    ]
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "host": host,
+        "names": {"catalog": catalog, "schema": schema, "online_store": online_store, "table_prefix": table_prefix,
+                  "model_endpoint": model_endpoint, "feature_endpoint": feature_endpoint, "model": model_name},
+        "model": model,
+        "features": REQUEST_FEATURES + parse_stream_features(stream_features or DEFAULT_STREAM_FEATURES),
+        "links": links,
+        "resources": resources,
+    }
 
 
 def _lakebase_database(w: WorkspaceClient, project: str, catalog: str, branch: str) -> tuple[str, str]:
@@ -48,7 +217,7 @@ def _lakebase_database(w: WorkspaceClient, project: str, catalog: str, branch: s
         "Finish Lab 3 first: materializing the Feature Views is what creates the online tables.")
 
 
-def _upload(w: WorkspaceClient, remote_dir: str, rendered_yaml: str) -> None:
+def _upload(w: WorkspaceClient, remote_dir: str, rendered_yaml: str, context: dict | None = None) -> None:
     w.workspace.mkdirs(remote_dir)
     for path in sorted(APP_DIR.rglob("*")):
         rel = path.relative_to(APP_DIR)
@@ -60,6 +229,9 @@ def _upload(w: WorkspaceClient, remote_dir: str, rendered_yaml: str) -> None:
                            format=ImportFormat.RAW, overwrite=True)
     w.workspace.upload(f"{remote_dir}/app.yaml", io.BytesIO(rendered_yaml.encode()),
                        format=ImportFormat.RAW, overwrite=True)
+    if context is not None:
+        w.workspace.upload(f"{remote_dir}/context.json", io.BytesIO(json.dumps(context, indent=2).encode()),
+                           format=ImportFormat.RAW, overwrite=True)
 
 
 def _grant(w: WorkspaceClient, *, endpoint: str, host: str, database: str, schema: str, sp_client_id: str) -> None:
@@ -86,6 +258,7 @@ def _grant(w: WorkspaceClient, *, endpoint: str, host: str, database: str, schem
 def deploy_app(*, app_name: str, catalog: str, schema: str, online_store: str, model_endpoint: str,
                feature_endpoint: str, volume: str = "landing", table_prefix: str = "fraud_stream_online",
                branch: str = "production", workspace_dir: str | None = None,
+               stream_features=None, pipeline_name: str | None = None, job_names: list[str] | None = None,
                w: WorkspaceClient | None = None) -> str:
     w = w or WorkspaceClient()
     me = w.current_user.me().user_name
@@ -101,7 +274,11 @@ def deploy_app(*, app_name: str, catalog: str, schema: str, online_store: str, m
     for key, value in {"__LAKEBASE_PROJECT__": online_store, "__LAKEBASE_DATABASE__": catalog, "__SCHEMA__": schema,
                        "__TABLE_PREFIX__": table_prefix, "__CATALOG__": catalog, "__VOLUME__": volume}.items():
         yaml = yaml.replace(key, value)
-    _upload(w, workspace_dir, yaml)
+    context = build_context(
+        w, catalog=catalog, schema=schema, volume=volume, online_store=online_store, model_endpoint=model_endpoint,
+        feature_endpoint=feature_endpoint, table_prefix=table_prefix, stream_features=stream_features,
+        pipeline_name=pipeline_name, job_names=job_names)
+    _upload(w, workspace_dir, yaml, context)
 
     print("3/5 Creating / updating the app and its resources ...")
     Q = AppResourceServingEndpointServingEndpointPermission.CAN_QUERY
@@ -147,6 +324,13 @@ if __name__ == "__main__":
     ap.add_argument("--model-endpoint", default=env("BUNDLE_VAR_endpoint_name"), required=not env("BUNDLE_VAR_endpoint_name"))
     ap.add_argument("--feature-endpoint", default=env("BUNDLE_VAR_feature_endpoint_name"),
                     required=not env("BUNDLE_VAR_feature_endpoint_name"))
+    # Optional, for the app's Feature store and Architecture tabs
+    ap.add_argument("--stream-features", default=env("BUNDLE_VAR_stream_features"))
+    ap.add_argument("--pipeline-name", default=env("BUNDLE_VAR_pipeline_name"))
+    ap.add_argument("--job-name", action="append", dest="job_names",
+                    help="a job to link from the app (repeat the flag for several)")
     a = ap.parse_args()
     deploy_app(app_name=a.app_name, catalog=a.catalog, schema=a.schema, volume=a.volume, online_store=a.online_store,
-               model_endpoint=a.model_endpoint, feature_endpoint=a.feature_endpoint)
+               model_endpoint=a.model_endpoint, feature_endpoint=a.feature_endpoint,
+               stream_features=a.stream_features, pipeline_name=a.pipeline_name,
+               job_names=a.job_names or ([env("BUNDLE_VAR_job_name")] if env("BUNDLE_VAR_job_name") else None))
