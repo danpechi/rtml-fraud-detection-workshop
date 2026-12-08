@@ -75,7 +75,7 @@ Everything is a widget of `00_Config`. Change a value there, re-run `00_Config`,
 
 | Widget | Default | What it controls |
 |---|---|---|
-| `catalog` | `rtml_<you>` | Catalog for everything the workshop creates. Use an existing one if you can't create catalogs |
+| `catalog` | the `catalog` in the root `databricks.yml` (`rtml_<you>` if unset) | Catalog for everything the workshop creates. Set it in `databricks.yml` so the notebooks and the bundle match. Use an existing one if you can't create catalogs |
 | `schema` | `rtml_workshop` | Schema with the history, bronze/silver tables, Feature Views and model |
 | `resource_suffix` | your user name | Added to workspace-level names (store, endpoints, job, pipeline, app) so several people can share a workspace |
 | `online_store_name` | `rtml-<suffix>-store` | Lakebase online store. Put an existing store's name to reuse it |
@@ -87,6 +87,28 @@ Everything is a widget of `00_Config`. Change a value there, re-run `00_Config`,
 | `prod_endpoint` | `rtml-fraud-prod` | Lab 6: production endpoint name |
 
 The 13 **Feature Views** are the `STREAM_FEATURES` dictionary in `00_Config` (name → aggregation, column, rolling window). Add or change a line and every lab follows; the notebook also prints the equivalent `BUNDLE_VAR_stream_features` for the CLI bundles.
+
+## One-go setup (master bundle)
+
+The [`databricks.yml`](databricks.yml) at the repo root deploys **everything** in one bundle and sets it up with one job run. It includes the resource files of `ingestion/` and `rtml/` as they are, plus [`setup/`](setup/): the schema and an orchestration job.
+
+```bash
+# from the repo root (web terminal or your machine). The catalog must exist: databricks catalogs create rtml_<you>
+databricks bundle validate --strict
+databricks bundle deploy                  # schema, landing Volume, generator Job, continuous SDP, model Job, setup Job
+databricks bundle run rtml_setup_all      # ~45-75 min, prints the app URL at the end
+```
+
+`rtml_setup_all` runs, in order (every task is re-runnable):
+
+| Task | What it does |
+|---|---|
+| `create_history` | Creates `transactions_history` (Step 2a) unless it already has data |
+| `start_feed` | Starts the continuous SDP if it isn't running, waits for the silver backfill, starts one generator run |
+| `features_train_serve` | Runs the `rtml_fraud` job: online store, 13 Feature Views, training, serving endpoints, smoke test |
+| `deploy_app` | Runs `app/deploy_app.py`: deploys the live monitor app and grants it read access to the online tables |
+
+Names default to the same per-user names as `00_Config` (catalog `rtml_<you>`, `rtml-<you>-store`, `rtml-fraud-<you>`, `rtml-monitor-<you>`, ...), so the notebooks find what the bundle deployed. Override any of them with `--var`, e.g. `databricks bundle deploy --var catalog=main`. `bundle destroy` removes the schema, Volume, jobs and pipeline; the online store, Feature Views, serving endpoints and app are created by the setup job, so delete them with the notebook's **Cleanup** cell.
 
 ## Using the CLI instead of the notebooks
 

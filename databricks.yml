@@ -1,0 +1,93 @@
+# Master bundle for the RTML workshop: the whole system in one deploy + one run.
+#
+#   databricks bundle deploy                 # schema, landing Volume, generator Job, continuous SDP, model Job, setup Job
+#   databricks bundle run rtml_setup_all     # history -> feed -> Feature Views/train/serve -> monitor app
+#
+# It reuses the resource files of the sub-bundles as they are (ingestion/resources, rtml/resources), so
+# ingestion/ and rtml/ still work on their own for the step-by-step labs. Only setup/ is new:
+#   setup/resources/workshop.schema.yml  the schema (created at deploy, so the Volume and the SDP have somewhere to land)
+#   setup/resources/setup_all.job.yml    the orchestration Job:
+#       create_history -> start_feed -> features_train_serve (runs the rtml_fraud Job) -> deploy_app
+#
+# Prerequisite: the catalog exists (`databricks catalogs create <catalog>`, or pass an existing one with
+# --var catalog=<name>). Names default to the same per-user names as notebooks/00_Config, so the notebooks
+# find what this bundle deploys.
+bundle:
+  name: rtml-workshop
+
+include:
+  - setup/resources/*.yml
+  - ingestion/resources/*.yml
+  - rtml/resources/*.yml
+
+sync:
+  exclude:
+    - cicd_starter/**     # Lab 6 starter repo: deployed by its own bundle, not by this one
+
+variables:
+  catalog:
+    description: Existing catalog for everything the workshop creates
+  schema:
+    description: Schema created by this bundle (history, bronze/silver, Feature Views, model)
+    default: rtml_workshop
+  volume:
+    description: Name of the landing Volume
+    default: landing
+  job_name:
+    description: Name of the generator job
+  pipeline_name:
+    description: Name of the continuous ingestion pipeline
+  online_store:
+    description: Lakebase online feature store (created if it doesn't exist)
+  endpoint_name:
+    description: Model serving endpoint
+  feature_endpoint_name:
+    description: Feature serving endpoint
+  app_name:
+    description: Live monitor Databricks App (lowercase letters, digits and dashes, 30 characters max)
+  generator_minutes:
+    description: How long the generator keeps writing files once the setup starts it
+    default: "120"
+  stream_features:
+    description: >-
+      Streaming Feature Views on transactions_silver, keyed on customer_id, as name=operator:column:window.
+      Same format and default as rtml/databricks.yml.
+    default: >-
+      txn_count_1m=count:transaction_id:1m,
+      txn_count_10m=count:transaction_id:10m,
+      txn_count_1h=count:transaction_id:1h,
+      txn_count_6h=count:transaction_id:6h,
+      txn_count_24h=count:transaction_id:24h,
+      amount_sum_10m=sum:transaction_amount:10m,
+      amount_sum_1h=sum:transaction_amount:1h,
+      amount_sum_24h=sum:transaction_amount:24h,
+      amount_avg_1h=avg:transaction_amount:1h,
+      amount_avg_24h=avg:transaction_amount:24h,
+      amount_max_1h=max:transaction_amount:1h,
+      amount_max_24h=max:transaction_amount:24h,
+      amount_std_24h=std:transaction_amount:24h
+
+targets:
+  dev:
+    default: true
+    # No `mode: development` on purpose (same as ingestion/): it would prefix names, and the notebooks look
+    # resources up by exact name. Per-user names below keep several attendees apart in one workspace.
+    variables:
+      catalog: main
+      job_name: rtml-txn-generator-${workspace.current_user.domain_friendly_name}
+      pipeline_name: rtml-txn-pipeline-${workspace.current_user.domain_friendly_name}
+      online_store: rtml-${workspace.current_user.domain_friendly_name}-store
+      endpoint_name: rtml-fraud-${workspace.current_user.domain_friendly_name}
+      feature_endpoint_name: rtml-features-${workspace.current_user.domain_friendly_name}
+      app_name: rtml-monitor-${workspace.current_user.domain_friendly_name}
+    resources:
+      # Point the Volume and the SDP at the schema resource, so deploy creates the schema first.
+      volumes:
+        landing:
+          schema_name: ${resources.schemas.workshop.name}
+      pipelines:
+        txn_pipeline:
+          schema: ${resources.schemas.workshop.name}
+      jobs:
+        rtml_fraud:
+          name: rtml-fraud-setup-train-serve-${workspace.current_user.domain_friendly_name}

@@ -14,7 +14,7 @@
 # MAGIC ### Widgets
 # MAGIC | Widget | Default | What it controls |
 # MAGIC |---|---|---|
-# MAGIC | `catalog` | `rtml_<you>` | Unity Catalog catalog for everything the workshop creates. Use an **existing** catalog if you can't run `CREATE CATALOG`. |
+# MAGIC | `catalog` | the `catalog` in the repo-root `databricks.yml` (`rtml_<you>` if it isn't set) | Unity Catalog catalog for everything the workshop creates. Change it in `databricks.yml` so the notebooks and the bundle stay in sync. Use an **existing** catalog if you can't run `CREATE CATALOG`. |
 # MAGIC | `schema` | `rtml_workshop` | Schema with the history, bronze/silver tables, Feature Views and the model. |
 # MAGIC | `resource_suffix` | your user name | Added to every workspace-level name (online store, endpoints, job, pipeline, app) so several people can share a workspace. |
 # MAGIC | `online_store_name` | `rtml-<suffix>-store` | Lakebase online store. Set the name of an existing store to reuse it. |
@@ -45,7 +45,31 @@ username = spark.sql("SELECT current_user()").first()[0]
 clean_username = username.split("@")[0].replace(".", "_").replace("-", "_")
 _default_suffix = re.sub(r"[^a-z0-9]+", "-", username.split("@")[0].lower()).strip("-")[:20]
 
-dbutils.widgets.text("catalog", f"rtml_{clean_username}", "1 · Catalog")
+
+def _bundle_catalog(target="dev"):
+    """The catalog set in the repo-root databricks.yml (targets.<target>.variables.catalog, else variables.catalog.default),
+    so the notebooks and `databricks bundle deploy` use the same catalog. None if the file or the value isn't there."""
+    nb_path = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
+    if "/notebooks/" not in nb_path:
+        return None
+    try:
+        import yaml
+        with open("/Workspace" + nb_path.rsplit("/notebooks/", 1)[0] + "/databricks.yml") as f:
+            cfg = yaml.safe_load(f) or {}
+    except Exception:
+        return None
+    value = ((cfg.get("targets") or {}).get(target) or {}).get("variables", {}).get("catalog")
+    if value is None:
+        value = ((cfg.get("variables") or {}).get("catalog") or {}).get("default")
+    if not isinstance(value, str):
+        return None
+    # Resolve the one substitution the bundle uses in names; anything else is left to the widget
+    value = value.replace("${workspace.current_user.short_name}", clean_username)
+    return None if "${" in value else value
+
+
+BUNDLE_CATALOG = _bundle_catalog()
+dbutils.widgets.text("catalog", BUNDLE_CATALOG or f"rtml_{clean_username}", "1 · Catalog")
 dbutils.widgets.text("schema", "rtml_workshop", "2 · Schema")
 dbutils.widgets.text("resource_suffix", _default_suffix, "3 · Resource suffix")
 dbutils.widgets.text("online_store_name", "", "4 · Online store (blank = auto)")

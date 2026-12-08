@@ -8,7 +8,6 @@ resources:
 
       serverless: true
       continuous: true          # always on: files are picked up within seconds of landing
-      development: false
       channel: CURRENT
 
       libraries:

@@ -1,0 +1,67 @@
+resources:
+  jobs:
+    rtml_setup_all:
+      name: rtml-setup-all-${workspace.current_user.domain_friendly_name}
+      description: >-
+        One-go setup of the RTML workshop: creates the labeled history, starts the continuous ingestion pipeline
+        and the generator, runs the Feature Views / training / serving job, then deploys the live monitor app.
+        Every task is re-runnable: existing tables, runs, stores, endpoints and the app are reused.
+      max_concurrent_runs: 1
+      timeout_seconds: 14400   # 4 h safety net; a full run is usually 45-75 min
+
+      tasks:
+        - task_key: create_history
+          environment_key: setup
+          spark_python_task:
+            python_file: ../src/create_history.py
+            parameters:
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+
+        - task_key: start_feed
+          depends_on:
+            - task_key: create_history
+          environment_key: setup
+          spark_python_task:
+            python_file: ../src/start_feed.py
+            parameters:
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --pipeline_id=${resources.pipelines.txn_pipeline.id}
+              - --generator_job_id=${resources.jobs.txn_generator.id}
+              - --duration_minutes=${var.generator_minutes}
+
+        - task_key: features_train_serve
+          depends_on:
+            - task_key: start_feed
+          run_job_task:
+            job_id: ${resources.jobs.rtml_fraud.id}
+
+        - task_key: deploy_app
+          depends_on:
+            - task_key: features_train_serve
+          environment_key: app
+          spark_python_task:
+            python_file: ../src/deploy_app_task.py
+            parameters:
+              - --app_dir=${workspace.file_path}/app
+              - --app_name=${var.app_name}
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --volume=${var.volume}
+              - --online_store=${var.online_store}
+              - --model_endpoint=${var.endpoint_name}
+              - --feature_endpoint=${var.feature_endpoint_name}
+
+      environments:
+        - environment_key: setup
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-sdk>=0.81.0
+        - environment_key: app
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-sdk>=0.81.0
+              - psycopg[binary]>=3.2

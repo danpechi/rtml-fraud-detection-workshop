@@ -1,0 +1,6 @@
+resources:
+  schemas:
+    workshop:
+      catalog_name: ${var.catalog}
+      name: ${var.schema}
+      comment: RTML workshop - history, bronze/silver transactions, Feature Views and the fraud model
