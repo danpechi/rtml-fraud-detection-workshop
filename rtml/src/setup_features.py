@@ -14,7 +14,8 @@ from pyspark.sql import SparkSession
 from databricks.feature_engineering import FeatureEngineeringClient
 from databricks.feature_engineering.entities import (
     AggregationFunction, Avg, ColumnSelection, Count, DeltaTableSource, FieldDefinition, Max, Min,
-    OnlineStoreConfig, RequestSource, RollingWindow, ScalarDataType, StreamingMode, StddevPop, Sum,
+    OnlineStoreConfig, OfflineStoreConfig, RequestSource, RollingWindow, SlidingWindow,
+    ScalarDataType, StreamingMode, StddevPop, Sum, TableTrigger,
 )
 
 UNITS = {"m": "minutes", "h": "hours", "d": "days"}
@@ -37,6 +38,7 @@ ONLINE_TABLE_PREFIX = "fraud_stream_online"
 p = argparse.ArgumentParser()
 for arg in ["--catalog", "--schema", "--online_store", "--stream_features"]:
     p.add_argument(arg, required=True)
+p.add_argument("--batch_features", default="")
 a = p.parse_args()
 STREAM_FEATURES = parse_stream_features(a.stream_features)
 
@@ -101,7 +103,9 @@ while True:
     print(f"  store {state}, checking again in 20s")
     time.sleep(20)
 
-to_start = [f for f, n in zip(features, STREAM_FEATURES) if n in created]
+# Reuse actual materializations, not just registration: a failed first materialization is retryable.
+to_start = [f for f, n in zip(features, STREAM_FEATURES)
+            if not fe.list_materialized_features(feature_name=f"{a.catalog}.{a.schema}.{n}")]
 if to_start:
     fe.materialize_features(
         features=to_start,
@@ -113,4 +117,36 @@ if to_start:
     )
     print(f"Streaming materialization started for: {', '.join(created)}")
 else:
-    print("All Feature Views were already materializing; nothing to start")
+    print("All streaming Feature Views already have materializations")
+
+# ---- Batch features: daily slides over 7/30 days, persisted offline and copied online for serving. ----
+# 'Offline-only' describes the baseline's feature set, NOT where inference reads it.
+batch_features = []
+for item in filter(None, (i.strip() for i in a.batch_features.split(","))):
+    name, spec = item.split("=")
+    op, column, window, slide = (s.strip() for s in spec.split(":"))
+    name = name.strip()
+    full_name = f"{a.catalog}.{a.schema}.{name}"
+    try:
+        feature = fe.get_feature(full_name=full_name)
+    except Exception:
+        feature = fe.create_feature(
+            catalog_name=a.catalog, schema_name=a.schema, name=name, source=source,
+            entity=["customer_id"], timeseries_column="transaction_timestamp",
+            function=AggregationFunction(OPERATORS[op](input=column), SlidingWindow(
+                window_duration=timedelta(**{UNITS[window[-1]]: int(window[:-1])}),
+                slide_duration=timedelta(**{UNITS[slide[-1]]: int(slide[:-1])}))),
+        )
+    if not fe.list_materialized_features(feature_name=full_name):
+        batch_features.append(feature)
+    print(f"  Batch Feature View {full_name}: {window} lookback, {slide} slide")
+if batch_features:
+    fe.materialize_features(
+        features=batch_features,
+        offline_config=OfflineStoreConfig(catalog_name=a.catalog, schema_name=a.schema,
+                                         table_name_prefix="fraud_batch_offline"),
+        online_config=OnlineStoreConfig(catalog_name=a.catalog, schema_name=a.schema,
+                                       table_name_prefix="fraud_batch_online", online_store_name=a.online_store),
+        trigger=TableTrigger(),
+    )
+    print(f"Started offline + online batch materialization for {len(batch_features)} features")

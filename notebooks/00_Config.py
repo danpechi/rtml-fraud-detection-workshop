@@ -155,6 +155,13 @@ def _window_str(td):
 # The same definition in the CLI bundles' format (rtml/ and the Lab 4 bundle read it as BUNDLE_VAR_stream_features)
 STREAM_FEATURES_STR = ",".join(f"{n}={a}:{c}:{_window_str(w)}" for n, (a, c, w) in STREAM_FEATURES.items())
 
+# Daily-slide historical profiles: common to the offline-only baseline and combined champion.
+BATCH_FEATURES_STR = (
+    "txn_count_7d=count:transaction_id:7d:1d,txn_count_30d=count:transaction_id:30d:1d,"
+    "amount_avg_30d=avg:transaction_amount:30d:1d,amount_max_30d=max:transaction_amount:30d:1d,"
+    "amount_std_30d=std:transaction_amount:30d:1d"
+)
+
 # COMMAND ----------
 
 # DBTITLE 1,3 · Preflight checks and summary
@@ -294,6 +301,7 @@ export BUNDLE_VAR_online_store={ONLINE_STORE_NAME}
 export BUNDLE_VAR_endpoint_name={ENDPOINT_NAME}
 export BUNDLE_VAR_feature_endpoint_name={FEATURE_ENDPOINT_NAME}
 export BUNDLE_VAR_stream_features='{STREAM_FEATURES_STR}'
+export BUNDLE_VAR_batch_features='{BATCH_FEATURES_STR}'
 
 # app/deploy_app.py
 export APP_NAME={APP_NAME}

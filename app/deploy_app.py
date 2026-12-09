@@ -51,6 +51,23 @@ DEFAULT_STREAM_FEATURES = (
     "amount_max_1h=max:transaction_amount:1h, amount_max_24h=max:transaction_amount:24h, "
     "amount_std_24h=std:transaction_amount:24h"
 )
+DEFAULT_BATCH_FEATURES = (
+    "txn_count_7d=count:transaction_id:7d:1d, txn_count_30d=count:transaction_id:30d:1d, "
+    "amount_avg_30d=avg:transaction_amount:30d:1d, amount_max_30d=max:transaction_amount:30d:1d, "
+    "amount_std_30d=std:transaction_amount:30d:1d"
+)
+
+def parse_batch_features(spec):
+    out = []
+    for item in filter(None, (i.strip() for i in spec.split(","))):
+        name, definition = item.split("=")
+        op, column, window, slide = (s.strip() for s in definition.split(":"))
+        f = parse_stream_features(f"{name}={op}:{column}:{window}")[0]
+        f.update(kind="batch", window=f["window"] + f"; slide {slide}",
+                 signal="Historical customer profile; daily slide, not recent burst activity")
+        out.append(f)
+    return out
+
 OPS = {   # operator -> (label, what it catches)
     "count": ("Count", "Velocity: many attempts in a short time, the card-testing pattern"),
     "sum": ("Sum", "Cash-out: a lot of money spent in a short time"),
@@ -100,7 +117,7 @@ def _try(fn, default=None):
 
 
 def build_context(w: WorkspaceClient, *, catalog: str, schema: str, volume: str, online_store: str,
-                  model_endpoint: str, feature_endpoint: str, table_prefix: str, stream_features=None,
+                  model_endpoint: str, feature_endpoint: str, table_prefix: str, stream_features=None, batch_features=None,
                   pipeline_name: str | None = None, job_names: list[str] | None = None) -> dict:
     """Everything the app's Feature store and Architecture tabs show: names, links, model metrics, features."""
     host = w.config.host.rstrip("/")
@@ -132,6 +149,41 @@ def build_context(w: WorkspaceClient, *, catalog: str, schema: str, volume: str,
             model["experiment_name"] = _try(lambda: w.experiments.get_experiment(exp_id).experiment.name)
             links["experiment"] = f"{host}/ml/experiments/{exp_id}"
             links["run"] = f"{host}/ml/experiments/{exp_id}/runs/{run.info.run_id}"
+
+    # Resolve the baseline paired with THIS champion, not an unrelated newer baseline alias.
+    comparison = {"available": False}
+    baseline = None
+    if mv is not None:
+        cr = _try(lambda: w.experiments.get_run(mv.run_id).run) if mv.run_id else None
+        ct = {t.key: t.value for t in (cr.data.tags or [])} if cr else {}
+        # UC SDK ModelVersionInfo does not expose MLflow model-version tags.
+        # Pairing metadata is also recorded on the combined model's MLflow run.
+        paired_version = ct.get("baseline_version")
+        bmv = _try(lambda: w.model_versions.get(model_name, int(paired_version))) if paired_version else None
+        if bmv and bmv.run_id:
+            br = _try(lambda: w.experiments.get_run(bmv.run_id).run)
+            cr = _try(lambda: w.experiments.get_run(mv.run_id).run)
+            if br and cr:
+                bt = {t.key: t.value for t in (br.data.tags or [])}
+                ct = {t.key: t.value for t in (cr.data.tags or [])}
+                bp = {p.key: p.value for p in (br.data.params or [])}
+                cp = {p.key: p.value for p in (cr.data.params or [])}
+                bm = {m.key: m.value for m in (br.data.metrics or []) if not m.key.startswith("importance_")}
+                paired = (bt.get("comparison_id") == ct.get("comparison_id")
+                          and bool(bt.get("comparison_id")) and bp.get("test_id_sha256") == cp.get("test_id_sha256")
+                          and bool(bp.get("test_id_sha256"))
+                          and bt.get("feature_set") == "offline_only" and ct.get("feature_set") == "online_plus_offline")
+                links["baseline_run"] = f"{host}/ml/experiments/{br.info.experiment_id}/runs/{br.info.run_id}"
+                links["baseline_version"] = f"{links['model']}/version/{bmv.version}"
+                baseline = {"version": int(bmv.version), "metrics": bm}
+                comparison = {"available": paired, "baseline": baseline, "combined": model,
+                              "comparison_id": ct.get("comparison_id"), "split": "Same stratified random 80/20 holdout; seed 42"}
+                if paired:
+                    links["comparison_run"] = f"{host}/ml/experiments/{cr.info.experiment_id}/runs/{ct['comparison_id']}"
+    endpoint = _try(lambda: w.serving_endpoints.get(model_endpoint))
+    served = (endpoint.config.served_entities or []) if endpoint and endpoint.config else []
+    model["deployed_versions"] = [str(e.entity_version) for e in served if e.entity_name == model_name]
+    model["champion_deployed"] = str(model.get("version")) in model["deployed_versions"]
 
     # ---- Pipeline and jobs (optional: only when their names are given)
     resources = []
@@ -198,7 +250,9 @@ def build_context(w: WorkspaceClient, *, catalog: str, schema: str, volume: str,
         "names": {"catalog": catalog, "schema": schema, "online_store": online_store, "table_prefix": table_prefix,
                   "model_endpoint": model_endpoint, "feature_endpoint": feature_endpoint, "model": model_name},
         "model": model,
-        "features": REQUEST_FEATURES + parse_stream_features(stream_features or DEFAULT_STREAM_FEATURES),
+        "features": REQUEST_FEATURES + parse_batch_features(DEFAULT_BATCH_FEATURES if batch_features is None else batch_features)
+                    + parse_stream_features(stream_features or DEFAULT_STREAM_FEATURES),
+        "comparison": comparison,
         "links": links,
         "resources": resources,
     }
@@ -258,7 +312,7 @@ def _grant(w: WorkspaceClient, *, endpoint: str, host: str, database: str, schem
 def deploy_app(*, app_name: str, catalog: str, schema: str, online_store: str, model_endpoint: str,
                feature_endpoint: str, volume: str = "landing", table_prefix: str = "fraud_stream_online",
                branch: str = "production", workspace_dir: str | None = None,
-               stream_features=None, pipeline_name: str | None = None, job_names: list[str] | None = None,
+               stream_features=None, batch_features=None, pipeline_name: str | None = None, job_names: list[str] | None = None,
                w: WorkspaceClient | None = None) -> str:
     w = w or WorkspaceClient()
     me = w.current_user.me().user_name
@@ -276,7 +330,7 @@ def deploy_app(*, app_name: str, catalog: str, schema: str, online_store: str, m
         yaml = yaml.replace(key, value)
     context = build_context(
         w, catalog=catalog, schema=schema, volume=volume, online_store=online_store, model_endpoint=model_endpoint,
-        feature_endpoint=feature_endpoint, table_prefix=table_prefix, stream_features=stream_features,
+        feature_endpoint=feature_endpoint, table_prefix=table_prefix, stream_features=stream_features, batch_features=batch_features,
         pipeline_name=pipeline_name, job_names=job_names)
     _upload(w, workspace_dir, yaml, context)
 
@@ -329,8 +383,9 @@ if __name__ == "__main__":
     ap.add_argument("--pipeline-name", default=env("BUNDLE_VAR_pipeline_name"))
     ap.add_argument("--job-name", action="append", dest="job_names",
                     help="a job to link from the app (repeat the flag for several)")
+    ap.add_argument("--batch-features", default=DEFAULT_BATCH_FEATURES)
     a = ap.parse_args()
     deploy_app(app_name=a.app_name, catalog=a.catalog, schema=a.schema, volume=a.volume, online_store=a.online_store,
                model_endpoint=a.model_endpoint, feature_endpoint=a.feature_endpoint,
-               stream_features=a.stream_features, pipeline_name=a.pipeline_name,
+               stream_features=a.stream_features, batch_features=a.batch_features, pipeline_name=a.pipeline_name,
                job_names=a.job_names or ([env("BUNDLE_VAR_job_name")] if env("BUNDLE_VAR_job_name") else None))

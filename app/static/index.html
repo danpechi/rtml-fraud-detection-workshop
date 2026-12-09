@@ -63,7 +63,10 @@
   .foot { color: var(--muted); font-size: 12px; margin-top: 18px; }
   @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
   /* tabs */
-  nav.tabs { display: flex; gap: 4px; }
+  nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+   .kind.batch { background: #ede9fe; color: #5b21b6; }
+   .journey { text-align: left; width: 100%; color: inherit; }
+   .table-scroll { overflow-x: auto; }
   nav.tabs button { background: transparent; border: 1px solid transparent; color: #cbd5e1; font-weight: 600; padding: 6px 12px; }
   nav.tabs button:hover { background: #123038; }
   nav.tabs button.active { background: #fff; color: #0b2026; }
@@ -94,6 +97,102 @@
   .kind.stream { background: #dbeafe; color: #1d4ed8; } .kind.request { background: #fef3c7; color: #92400e; }
   .warnbox { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; color: #92400e; font-size: 13px; margin-bottom: 12px; }
   @media (max-width: 1000px) { .steps, .cols2, .metrics { grid-template-columns: 1fr 1fr; } }
+
+  /* ================= Dark theme + narrative layout (overrides the rules above) ================= */
+  :root {
+    --bg: #0a0f1a; --bg2: #0f1626; --card: #131c2e; --card2: #18233a; --ink: #e6ebf5; --muted: #93a1b8; --line: #24314a;
+    --accent: #ff5a3c; --accent2: #7c9cff; --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  }
+  html { scroll-behavior: smooth; }
+  body { background: radial-gradient(1200px 600px at 15% -10%, #1a2550 0%, transparent 60%),
+                     radial-gradient(900px 500px at 100% 0%, #3a1622 0%, transparent 55%), var(--bg);
+         background-attachment: fixed; color: var(--ink); font: 16px/1.6 Inter, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 20; background: rgba(10, 15, 26, .78); backdrop-filter: blur(14px);
+           border-bottom: 1px solid var(--line); padding: 14px 32px; gap: 20px; }
+  header h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  header h1::before { content: "●"; color: var(--accent); margin-right: 8px; }
+  header .flow { display: none; }
+  nav.tabs { flex: 1; justify-content: center; gap: 6px; }
+  nav.tabs button { color: var(--muted); font-size: 15px; padding: 8px 16px; border-radius: 999px; }
+  nav.tabs button:hover { background: var(--card2); color: var(--ink); }
+  nav.tabs button.active { background: linear-gradient(135deg, var(--accent), #ff8a4c); color: #fff; border-color: transparent;
+                           box-shadow: 0 4px 18px rgba(255, 90, 60, .35); }
+  .pill { font-size: 13px; padding: 4px 12px; }
+  .pill.live { background: rgba(52, 211, 153, .14); } .pill.stale { background: rgba(251, 191, 36, .14); } .pill.error { background: rgba(248, 113, 113, .14); }
+  main { padding: 36px 32px 80px; max-width: 1360px; }
+  .tab:not([hidden]) { animation: fadein .35s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .tab > h2:first-child, .tab > h2 { font-size: 34px; line-height: 1.2; font-weight: 750; letter-spacing: -.02em; margin: 8px 0 12px;
+           background: linear-gradient(90deg, #fff, #b9c6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: #c3cde0; font-size: 19px; line-height: 1.65; max-width: 980px; margin: 0 0 32px; }
+  .lead b { color: #fff; }
+  .card { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line); border-radius: 16px;
+          padding: 22px 24px; box-shadow: var(--shadow); }
+  h2 { font-size: 20px; margin: 0 0 6px; color: #fff; }
+  .sub { color: var(--muted); font-size: 14.5px; margin-bottom: 14px; }
+  p { color: #c3cde0; }
+  .steps { gap: 20px; margin-bottom: 28px; }
+  .step h3 { font-size: 18px; color: #fff; margin-bottom: 8px; }
+  .step p { color: #b5c1d6; font-size: 15px; line-height: 1.6; }
+  .step .n { color: var(--accent); }
+  .journey { cursor: pointer; transition: transform .15s ease, border-color .15s ease; position: relative; overflow: hidden; }
+  .journey::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .journey:hover { transform: translateY(-4px); border-color: #3b4d73; background: linear-gradient(180deg, #1d2a45, var(--card)); }
+  .cols2 { gap: 20px; margin-bottom: 28px; }
+  .kpis { gap: 20px; margin-bottom: 20px; }
+  .kpi .label { font-size: 13px; color: var(--muted); }
+  .kpi .value { font-size: 40px; color: #fff; }
+  .kpi .value small { font-size: 16px; }
+  .kpi .note { font-size: 13.5px; }
+  .grid, .stack { gap: 20px; }
+  .chart { height: 280px; } .chart.small { height: 210px; }
+  table { font-size: 15px; }
+  th { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; padding: 10px 10px;
+       border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--card2); }
+  td { padding: 10px; border-bottom: 1px solid rgba(36, 49, 74, .6); color: #d7deeb; }
+  tbody tr:hover td { background: rgba(124, 156, 255, .06); }
+  .table-scroll { max-height: 440px; overflow: auto; border-radius: 10px; }
+  code { background: rgba(124, 156, 255, .14); color: #c9d4ff; font-size: 13.5px; padding: 1px 6px; border-radius: 6px; }
+  a { color: #9db4ff; }
+  .linkrow { gap: 10px; margin-top: 14px; }
+  .linkrow a { background: rgba(124, 156, 255, .1); border: 1px solid #2e3f63; color: #c9d4ff; font-size: 14px;
+               padding: 7px 14px; border-radius: 999px; transition: background .15s; }
+  .linkrow a:hover { background: rgba(124, 156, 255, .22); }
+  .linkrow a::after { content: " ↗"; opacity: .7; }
+  button { background: var(--card2); color: var(--ink); border: 1px solid #33425f; border-radius: 10px; padding: 9px 16px; font-size: 15px; }
+  button:hover { background: #22304d; }
+  button.primary { background: linear-gradient(135deg, var(--accent), #ff8a4c); border-color: transparent; }
+  button.primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--accent), #ff8a4c); }
+  button[data-go]:not(.journey) { background: transparent; border-color: var(--accent); color: #ffb4a3; font-weight: 600;
+                                  padding: 12px 22px; border-radius: 999px; margin-top: 28px; }
+  button[data-go]:not(.journey):hover { background: rgba(255, 90, 60, .12); }
+  .hot button { font-size: 13px; }
+  label { font-size: 14px; color: var(--muted); }
+  input[type=text] { background: var(--bg2); color: var(--ink); border: 1px solid #33425f; border-radius: 10px; padding: 9px 12px; }
+  input[type=range] { accent-color: var(--accent); }
+  .score .big { font-size: 52px; color: #fff; }
+  .verdict { font-size: 14px; }
+  .verdict.low { background: rgba(52, 211, 153, .15); } .verdict.mid { background: rgba(251, 191, 36, .15); } .verdict.high { background: rgba(248, 113, 113, .15); }
+  .bar { background: #24314a; }
+  .status { font-size: 14px; }
+  .feat td:first-child { color: #c3cde0; }
+  .tag, .kind { font-size: 12px; padding: 2px 9px; border-radius: 999px; }
+  .tag.event, .kind.stream { background: rgba(96, 165, 250, .16); color: #93c5fd; }
+  .tag.window { background: rgba(148, 163, 184, .16); color: #cbd5e1; }
+  .kind.request { background: rgba(251, 191, 36, .14); color: #fcd34d; }
+  .kind.batch { background: rgba(167, 139, 250, .16); color: #c4b5fd; }
+  .warnbox { background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .3); color: #fde68a; font-size: 15px;
+             border-radius: 12px; padding: 14px 18px; margin: 20px 0; }
+  ul.tight { color: #c3cde0; font-size: 15px; line-height: 1.7; }
+  .fbox { background: var(--card); border-color: var(--line); border-top-color: var(--accent); border-radius: 14px; padding: 16px; }
+  .fbox .ft { font-size: 15px; color: #fff; } .fbox .fd { font-size: 13.5px; } .fbox .fl { font-size: 13px; color: #9db4ff; }
+  a.fbox:hover { box-shadow: 0 6px 24px rgba(124, 156, 255, .2); border-color: #3b4d73; }
+  .metric .value { font-size: 30px; color: #fff; } .metric .label { font-size: 12.5px; }
+  .empty, .foot { color: var(--muted); font-size: 14px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #2a3956; border-radius: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  @media (max-width: 1000px) { header { padding: 12px 16px; } main { padding: 24px 16px 60px; } .tab > h2 { font-size: 28px; } }
 </style>
 </head>
 <body>
@@ -101,14 +200,16 @@
   <h1>RTML live monitor</h1>
   <div class="flow">JSON file in the Volume → SDP (silver) → streaming materialization → <b>Lakebase online store</b> → feature &amp; model endpoints</div>
   <nav class="tabs" id="tabs">
-    <button data-tab="live" class="active">Live monitor</button>
-    <button data-tab="features">Feature store</button>
-    <button data-tab="arch">Architecture &amp; model</button>
+    <button data-tab="arch" class="active">Overview / architecture</button>
+    <button data-tab="upstream">1 · Upstream data</button>
+    <button data-tab="features">2 · Feature engineering</button>
+    <button data-tab="training">3 · Train &amp; deploy</button>
+    <button data-tab="live">4 · Inference / live monitor</button>
   </nav>
   <span id="status" class="pill stale">connecting</span>
 </header>
 <main>
-<div id="tab-live" class="tab">
+<div id="tab-live" class="tab" hidden>
   <section class="kpis">
     <div class="card kpi"><div class="label">Row upserts in Lakebase</div><div class="value" id="k-upserts">–</div><div class="note">last 60 s · all online-store tables · source: Lakebase <code>commit_time</code></div></div>
     <div class="card kpi"><div class="label">Last commit</div><div class="value" id="k-age">–</div><div class="note">seconds since the newest write · should stay under ~30 s while the SDP runs</div></div>
@@ -131,7 +232,7 @@
       <div class="card">
         <h2>Latest writes</h2>
         <div class="sub">Newest row upserts seen in Lakebase (one line per table write; a customer can appear once per feature table).</div>
-        <table id="t-latest"><thead><tr><th>Time (local)</th><th>Customer</th><th>Kind</th><th class="num">Lag (s)</th><th>Table</th></tr></thead><tbody></tbody></table>
+        <div class="table-scroll"><table id="t-latest"><thead><tr><th>Time (local)</th><th>Customer</th><th>Kind</th><th class="num">Lag (s)</th><th>Table</th></tr></thead><tbody></tbody></table></div>
       </div>
     </div>
 
@@ -173,7 +274,7 @@
       <div class="card">
         <h2>Live features used by the model</h2>
         <div class="sub">Looked up from Lakebase through the feature serving endpoint. Red/green = changed since the previous score.</div>
-        <table class="feat" id="t-feat"><tbody><tr><td class="empty">Score a customer to see its features.</td></tr></tbody></table>
+        <div class="table-scroll"><table class="feat" id="t-feat"><tbody><tr><td class="empty">Score a customer to see its features.</td></tr></tbody></table></div>
       </div>
     </div>
   </section>
@@ -184,25 +285,26 @@
 <!-- ============================================================== Feature store tab -->
 <div id="tab-features" class="tab" hidden>
   <div class="warnbox" id="ctx-missing-f" hidden>No <code>context.json</code> found: redeploy the app with <code>app/deploy_app.py</code> (or the <code>deploy_app</code> task of the setup job) to fill in the model and the links.</div>
-  <p class="lead">The model never computes a feature itself. Every input is defined once as a <b>Feature View</b> in Unity Catalog,
-    kept fresh in the <b>Lakebase online store</b> by a streaming pipeline, and used <b>the same way</b> for training and for serving.
-    That's what removes train/serve skew and lets callers send just a customer ID.</p>
+  <h2>2 · Feature engineering and Feature Store</h2>
+  <p class="lead"><b>What:</b> combine a customer's historical profile with activity from the last few minutes.
+    <b>How:</b> define governed Feature Views once, reconstruct past values for training, and materialize current values to Lakebase for low-latency lookup.
+    Both models receive the same amount and online/offline-channel request fields. The baseline uses batch features only; the combined model also uses streaming features.</p>
   <div class="steps">
     <div class="card step"><h3><span class="n">1</span>Define</h3>
-      <p>Feature Views on a <code>DeltaTableSource</code> over <code>transactions_silver</code>, keyed on <code>customer_id</code>, time series on <code>transaction_timestamp</code>, rolling windows from 1 minute to 24 hours.</p></div>
+      <p>Feature Views on a <code>DeltaTableSource</code> over <code>transactions_silver</code>, keyed on <code>customer_id</code>, time series on <code>transaction_timestamp</code>, daily sliding windows over 7/30 days (batch) and rolling windows from 1 minute to 24 hours (streaming).</p></div>
     <div class="card step"><h3><span class="n">2</span>Materialize</h3>
-      <p><code>materialize_features(..., StreamingMode())</code> starts a managed pipeline that reads silver's change data feed and upserts one row per customer into the online tables <code id="f-prefix">fraud_stream_online_*</code> in Lakebase.</p></div>
+      <p>Batch features use <code>SlidingWindow</code> with a 1-day slide and <code>TableTrigger</code>: persisted offline, copied online as <code>fraud_batch_online_*</code>. Streaming features use <code>StreamingMode</code> on silver's change data feed → <code id="f-prefix">fraud_stream_online_*</code> in Lakebase. Separate materializations, same customer key.</p></div>
     <div class="card step"><h3><span class="n">3</span>Train</h3>
-      <p><code>create_training_set</code> joins each labeled transaction to the feature values <b>as they were at that moment</b> (point in time), computed from the same silver table. No leakage, no offline copy to keep in sync.</p></div>
+      <p><code>create_training_set</code> joins each labeled transaction to the feature values <b>as they were at that moment</b> (point in time), computed from the same silver table. Only prior activity contributes; no labels enter the feature definitions. Daily boundaries model the batch profile's staleness.</p></div>
     <div class="card step"><h3><span class="n">4</span>Serve</h3>
       <p><code>fe.log_model</code> records which Feature Views the model uses. The serving endpoint looks them up in Lakebase by itself: the caller sends only <code>customer_id</code>, the timestamp, the amount and <code>is_online</code>.</p></div>
   </div>
 
   <div class="card" style="margin-bottom:14px">
     <h2>The features the model uses</h2>
-    <div class="sub" id="f-sub">Importance comes from the training run behind the served model version. Live value = the last customer you scored in the Live monitor tab.</div>
-    <table id="t-features"><thead><tr><th>Feature</th><th>Type</th><th>Aggregation</th><th>Column</th><th>Window</th><th>What it catches</th><th>Importance</th><th class="num">Live value <span id="f-cust"></span></th></tr></thead>
-      <tbody><tr><td class="empty" colspan="8">Loading…</td></tr></tbody></table>
+    <div class="sub" id="f-sub">Importance comes from the training run behind the served model version. Live value = the last customer you scored in Inference. The inspection endpoint returns streaming values only; batch values are looked up internally by the model.</div>
+    <div class="table-scroll"><table id="t-features"><thead><tr><th>Feature</th><th>Type</th><th>Aggregation</th><th>Column</th><th>Window</th><th>What it catches</th><th>Importance</th><th class="num">Live value <span id="f-cust"></span></th></tr></thead>
+      <tbody><tr><td class="empty" colspan="8">Loading…</td></tr></tbody></table></div>
     <div class="linkrow" id="f-links"></div>
   </div>
 
@@ -229,10 +331,16 @@
 </div>
 
 <!-- ============================================================== Architecture tab -->
-<div id="tab-arch" class="tab" hidden>
+<div id="tab-arch" class="tab">
   <div class="warnbox" id="ctx-missing-a" hidden>No <code>context.json</code> found: redeploy the app with <code>app/deploy_app.py</code> to fill in the model metrics and the links.</div>
-  <p class="lead">Real-time fraud scoring without Kafka: files land in a Volume, a continuous Spark Declarative Pipeline turns them into a Delta table,
-    streaming Feature Views keep Lakebase fresh, and Model Serving scores with features that are seconds old. Every box links to the real object in the workspace.</p>
+  <h2>From events to a fraud decision</h2>
+  <p class="lead">A click-through workshop: follow the data, engineer historical and fresh features, compare two models fairly in MLflow, then serve the combined model. This implementation uses files; Kafka and Kinesis are alternative ingestion paths, not prerequisites.</p>
+  <div class="steps">
+    <button class="card step journey" data-go="upstream"><h3>1 · Upstream data →</h3><p><b>What:</b> continuously arriving transactions.<br><b>How:</b> JSON → Auto Loader → Lakeflow Spark Declarative Pipelines → bronze / silver. Explore Kafka and Kinesis alternatives.</p></button>
+    <button class="card step journey" data-go="features"><h3>2 · Feature engineering →</h3><p><b>What:</b> historical profiles + recent velocity.<br><b>How:</b> batch and streaming Feature Views, offline training data, Lakebase online lookup.</p></button>
+    <button class="card step journey" data-go="training"><h3>3 · Train, compare, deploy →</h3><p><b>What:</b> offline-only vs online + offline.<br><b>How:</b> identical rows, split and XGBoost recipe; MLflow metrics and lineage; combined model promoted to champion.</p></button>
+    <button class="card step journey" data-go="live"><h3>4 · Running inference →</h3><p><b>What:</b> a fraud score with fresh context.<br><b>How:</b> automatic feature lookup, live freshness charts, score simulator and card-testing burst.</p></button>
+  </div>
   <div class="flowbox" id="arch-flow"></div>
 
   <div class="cols2">
@@ -254,7 +362,7 @@
         <li><b>PR-AUC is the honest headline.</b> With about 0.5% fraud, a random model gets an AUC-ROC of 0.5 but a PR-AUC equal to the fraud rate. Compare PR-AUC with the fraud rate next to it.</li>
         <li><b>Random split.</b> Test rows are a random 20%, not a later time period, and rows of the same burst land on both sides, so the score is optimistic. In production, validate on a later window.</li>
         <li><b>Ceiling.</b> The risky-segment rule is a 2% coin flip, so part of the fraud can't be predicted by any model.</li>
-        <li><b>The real proof is live:</b> a burst moves the features and the score within about 12 s (Live monitor tab).</li>
+        <li><b>Exercise it live:</b> send a burst in Inference and measure how long it takes for the features and score to change. Actual latency depends on the running services.</li>
       </ul>
     </div>
   </div>
@@ -264,8 +372,8 @@
       <h2>Why an online feature store</h2>
       <ul class="tight">
         <li>The endpoint looks the features up in Lakebase by customer ID: no joins or aggregations at request time, and callers don't need to know the features.</li>
-        <li>One definition per feature for training (point in time) and serving (latest value): no train/serve skew.</li>
-        <li>Freshness, measured: event → silver about 2.5 s, → Lakebase about 9 s (p50), → endpoint about 12 s. Sub-second needs a Kafka source in real-time mode; this design needs only a Volume.</li>
+        <li>Shared definitions reduce train/serve skew: training reconstructs historical values, while serving retrieves latest materialized values. Monitor freshness and streaming-window warm-up.</li>
+        <li>Use the Inference tab to measure current event-to-Lakebase lag. Kafka-backed Feature View Streams offer another path when lower freshness latency is required; a Kafka input alone does not guarantee sub-second end-to-end latency.</li>
       </ul>
     </div>
     <div class="card">
@@ -275,6 +383,53 @@
   </div>
   <div class="foot" id="ctx-at"></div>
 </div>
+<div id="tab-upstream" class="tab" hidden>
+  <h2>1 · Upstream data: how Lakeflow Spark Declarative Pipelines works</h2>
+  <p class="lead"><b>What:</b> turn raw incoming events into a clean, replayable Delta history for features and labels.
+    <b>How:</b> declare the transformations and their dependencies; the managed pipeline orchestrates incremental processing and maintains checkpoints.</p>
+  <div class="steps">
+    <div class="card step"><h3>Generate &amp; land</h3><p>The generator job writes synthetic JSON files to a Unity Catalog Volume every second. A separate history table seeds the workshop.</p></div>
+    <div class="card step"><h3>Bronze: ingest</h3><p>Auto Loader's <code>cloudFiles</code> source discovers new files incrementally. <code>transactions_raw</code> retains the incoming records.</p></div>
+    <div class="card step"><h3>Silver: prepare</h3><p>The pipeline parses and types transactions, combines history with live events, and writes <code>transactions_silver</code>. Open the pipeline to inspect the exact transformations and DAG.</p></div>
+    <div class="card step"><h3>Publish changes</h3><p>Silver has Delta change data feed enabled. Streaming feature materialization consumes new commits; batch features and training use its historical data.</p></div>
+  </div>
+  <div class="linkrow" id="upstream-links"></div>
+  <div class="card" style="margin-top:14px"><h2>Other ways to load streaming data</h2>
+    <p>Choose an input for your existing infrastructure and latency needs. These are alternatives, not additional services deployed by this workshop.</p>
+    <table><thead><tr><th>Approach</th><th>When it fits / how it works</th><th>Documentation</th></tr></thead><tbody>
+      <tr><td>Files + Auto Loader (here)</td><td>Events already arrive as cloud files. Incremental file discovery feeds streaming tables.</td><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/index/">Auto Loader</a></td></tr>
+      <tr><td>Apache Kafka / Amazon MSK</td><td>Read Kafka topics into Lakeflow streaming tables, decode payloads, then reuse the silver/features path. Requires broker connectivity and authentication.</td><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/connect/streaming/kafka/faq/">Kafka with pipelines</a></td></tr>
+      <tr><td>Amazon Kinesis Data Streams</td><td>Use the Databricks Structured Streaming Kinesis connector to consume AWS event streams; configure IAM and checkpoints, then land events in Delta.</td><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/connect/streaming/kinesis/index/">Kinesis connector</a></td></tr>
+      <tr><td>Managed streaming connectors</td><td>Lakeflow Connect handles ingestion lifecycle for supported message buses, including Kafka. Check workspace availability and supported sources.</td><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/streaming-overview/">Managed streaming</a></td></tr>
+      <tr><td>Zerobus Ingest</td><td>Producers push records directly into a Unity Catalog Delta table, without operating a message bus.</td><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ingestion/zerobus-overview/">Zerobus Ingest</a></td></tr>
+      <tr><td>Kafka-backed Feature View Stream</td><td>For lower-latency feature updates, use a governed StreamSource and maintain an ingestion history for point-in-time training. This is a different feature-source path from this workshop's Delta CDF source.</td><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">Feature Views</a></td></tr>
+    </tbody></table>
+  </div>
+  <button style="margin-top:14px" data-go="features">Next: feature engineering →</button>
+</div>
+<div id="tab-training" class="tab" hidden>
+  <h2>3 · Train, experiment, compare and deploy</h2>
+  <p class="lead"><b>Question:</b> how much does fresh activity add beyond the customer's historical profile?
+    We hold the request fields, training rows, test rows and XGBoost hyperparameters fixed, and change only the feature set.</p>
+  <div class="cols2">
+    <div class="card"><h2>A · Offline-feature baseline</h2><p>Request amount + channel, plus 5 batch features: 7/30-day counts and 30-day amount average, maximum and standard deviation. Daily slides capture history, not minute-by-minute bursts.</p></div>
+    <div class="card"><h2>B · Online + offline</h2><p>All of A, plus the 13 streaming rolling features (1 minute–24 hours). The recent counts and amounts can reveal a burst before the next batch boundary.</p></div>
+  </div>
+  <div class="warnbox">“Offline-only” means no streaming features, not “no request inputs.” All training happens offline. At serving time even batch features are copied into the online store for low-latency lookup. Storage location alone does not improve a model.</div>
+  <div class="card"><h2>Measured holdout comparison</h2><p id="comparison-status">Retrain both variants, then redeploy the app to populate this table.</p>
+    <div class="table-scroll"><table id="t-comparison"><thead><tr><th>Feature set</th><th>ROC-AUC</th><th>PR-AUC (AP)</th><th>Recall at 0.5% alerts</th><th>Precision at 0.5% alerts</th><th>Model version</th></tr></thead><tbody></tbody></table></div>
+    <p id="comparison-delta"></p><div class="linkrow" id="training-links"></div>
+  </div>
+  <div class="steps" style="margin-top:14px">
+    <div class="card step"><h3>Reconstruct</h3><p><code>create_training_set</code> computes historical feature values point-in-time from silver. Neither feature family reads fraud labels.</p></div>
+    <div class="card step"><h3>Compare in MLflow</h3><p>One parent comparison run, two child runs. Identical stratified 80/20 split (seed 42), with a test-transaction hash proving row alignment. PR-AUC is average precision; alert metrics select exactly the top 0.5% (rounded up).</p></div>
+    <div class="card step"><h3>Register</h3><p>After holdout evaluation, refit the fixed recipes on all rows. <code>fe.log_model</code> saves feature lineage; Unity Catalog aliases identify <code>baseline</code> and the combined <code>champion</code>.</p></div>
+    <div class="card step"><h3>Deploy combined</h3><p>The serving task resolves the exact champion version. Model Serving automatically retrieves both batch and streaming features from Lakebase. The existing live inspector stays streaming-only.</p></div>
+  </div>
+  <div class="warnbox">Synthetic demonstration, not production validation: the random split can put events from the same customer or burst on both sides. Use a later time-window holdout and delayed chargeback labels before drawing production conclusions. Improvement is measured, never guaranteed or hard-coded.</div>
+  <p id="deployment-status"></p>
+  <button data-go="live">Next: running inference →</button>
+</div>
 </main>
 
 <script src="/static/chart.umd.min.js"></script>
@@ -282,16 +437,17 @@
 const $ = (id) => document.getElementById(id);
 const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false });
 const fmtInt = (n) => (n == null ? "–" : n.toLocaleString());
-Chart.defaults.font.size = 11;
-Chart.defaults.color = "#64748b";
+Chart.defaults.font.size = 13;
+Chart.defaults.color = "#93a1b8";
+Chart.defaults.borderColor = "rgba(148, 163, 184, .14)";
 Chart.defaults.animation = false;
 
 // ---------------------------------------------------------------- charts
 const upsertChart = new Chart($("c-upserts"), {
   type: "bar",
   data: { labels: [], datasets: [
-    { label: "New events", data: [], backgroundColor: "#2563eb", stack: "s" },
-    { label: "Window expiry", data: [], backgroundColor: "#94a3b8", stack: "s" } ] },
+    { label: "New events", data: [], backgroundColor: "#7c9cff", borderRadius: 3, stack: "s" },
+    { label: "Window expiry", data: [], backgroundColor: "#3b4a66", borderRadius: 3, stack: "s" } ] },
   options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
     plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } },
     scales: { x: { stacked: true, ticks: { maxTicksLimit: 8 }, grid: { display: false } },
@@ -309,8 +465,8 @@ const lagChart = new Chart($("c-lag"), {
 const scoreChart = new Chart($("c-score"), {
   type: "line",
   data: { datasets: [
-    { label: "Fraud probability", data: [], borderColor: "#dc2626", backgroundColor: "#dc2626", pointRadius: 3, borderWidth: 2, tension: .2 },
-    { label: "Burst sent", data: [], type: "scatter", pointStyle: "triangle", pointRadius: 7, backgroundColor: "#dc2626", borderColor: "#7f1d1d", showLine: false } ] },
+    { label: "Fraud probability", data: [], borderColor: "#f87171", backgroundColor: "#f87171", pointRadius: 3, borderWidth: 2, tension: .2 },
+    { label: "Burst sent", data: [], type: "scatter", pointStyle: "triangle", pointRadius: 7, backgroundColor: "#ff5a3c", borderColor: "#ffd2c7", showLine: false } ] },
   options: { maintainAspectRatio: false, parsing: false,
     plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } },
     scales: { x: { type: "linear", ticks: { maxTicksLimit: 6, callback: (v) => fmtTime(v) }, grid: { display: false } },
@@ -460,10 +616,14 @@ function startAuto() { clearInterval(autoTimer); autoTimer = setInterval(scoreNo
 $("auto").onchange = () => { if ($("auto").checked) { startAuto(); scoreNow(); } else clearInterval(autoTimer); };
 
 // ---------------------------------------------------------------- tabs
-$("tabs").addEventListener("click", (ev) => {
-  const b = ev.target.closest("button[data-tab]"); if (!b) return;
-  document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x === b));
-  document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + b.dataset.tab; });
+function showTab(name) {
+  document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
+  if (name === "live") { upsertChart.resize(); lagChart.resize(); scoreChart.resize(); }
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-tab], button[data-go]");
+  if (b) showTab(b.dataset.tab || b.dataset.go);
 });
 
 // ---------------------------------------------------------------- context: feature list, model metrics, links
@@ -483,7 +643,7 @@ const pct = (v, d = 1) => v == null ? "–" : (v * 100).toFixed(d) + "%";
 async function loadContext() {
   try { CTX = await (await fetch("/api/context")).json(); } catch (e) { CTX = { missing: true, features: [], resources: [], links: {}, model: {} }; }
   $("ctx-missing-f").hidden = $("ctx-missing-a").hidden = !CTX.missing;
-  renderFeatureTable(); renderArchitecture();
+  renderFeatureTable(); renderArchitecture(); renderTraining();
 }
 
 function renderFeatureTable() {
@@ -498,7 +658,7 @@ function renderFeatureTable() {
     const impCell = v == null ? "–" : [el("span", { class: "imp", style: `width:${Math.round(60 * v / maxImp)}px` }), (v * 100).toFixed(1) + "%"];
     return el("tr", {},
       el("td", {}, el("code", {}, f.name)),
-      el("td", {}, el("span", { class: "kind " + f.kind }, f.kind === "stream" ? "streaming" : "request")),
+      el("td", {}, el("span", { class: "kind " + f.kind }, f.kind === "stream" ? "streaming" : f.kind === "batch" ? "batch / offline" : "request")),
       el("td", {}, f.op), el("td", {}, f.column), el("td", {}, f.window), el("td", {}, f.signal),
       el("td", {}, impCell), el("td", { class: "num", id: "fv-" + f.name }, "–"));
   }));
@@ -527,7 +687,7 @@ function renderArchitecture() {
     ["Landing Volume", "Unity Catalog Volume: the files land here", L.volume],
     ["Continuous SDP", "Auto Loader → bronze → silver, 1 s triggers", L.pipeline],
     ["transactions_silver", "History + live events, change data feed on", L.silver],
-    ["Streaming Feature Views", `${(CTX.features || []).filter((f) => f.kind === "stream").length || 13} rolling aggregations per customer`, L.schema],
+    ["Feature Views", "Daily batch profiles + streaming rolling activity", L.schema],
     ["Lakebase online store", N.online_store || "Postgres, one row per customer", null],
     ["Model Serving", `${N.model_endpoint || "model endpoint"}: automatic feature lookup`, L.model_endpoint],
     ["This app", "Charts Lakebase, scores, sends bursts", null],
@@ -555,6 +715,36 @@ function renderArchitecture() {
   body.replaceChildren(...(res.length ? res.map((r) => el("tr", {}, el("td", {}, link(r.label, r.url) || r.label), el("td", {}, r.detail)))
     : [el("tr", {}, el("td", { class: "empty", colSpan: 2 }, "No links yet (redeploy the app)."))]));
   $("ctx-at").textContent = CTX.generated_at ? `Links and metrics captured at deploy time (${new Date(CTX.generated_at).toLocaleString()}). Redeploy the app after retraining to refresh them.` : "";
+}
+
+function renderTraining() {
+  const L = CTX.links || {}, C = CTX.comparison || {}, M = CTX.model || {};
+  $("upstream-links").replaceChildren(...[link("Generator job", L.generator_job), link("Landing Volume", L.volume),
+    link("Pipeline DAG & source", L.pipeline), link("Bronze table", L.bronze), link("Silver table", L.silver), link("History", L.history)].filter(Boolean));
+  $("training-links").replaceChildren(...[link("MLflow experiment", L.experiment), link("Comparison run", L.comparison_run),
+    link("Baseline run", L.baseline_run), link("Combined run", L.run), link("Registered model", L.model),
+    link("Training / deployment job", L.model_job), link("Serving endpoint", L.model_endpoint)].filter(Boolean));
+  const body = $("t-comparison").querySelector("tbody");
+  body.replaceChildren();
+  if (C.available) {
+    [["A · Offline only", C.baseline, L.baseline_version], ["B · Online + offline", C.combined, L.model_version]].forEach(([label, v, url]) => {
+      const m = v.metrics || {}, n = x => x == null ? "–" : x.toFixed(3);
+      body.append(el("tr", {}, el("td", {}, label), el("td", {}, n(m.auc_roc)), el("td", {}, n(m.pr_auc)),
+        el("td", {}, pct(m.recall_at_0_5pct_alerts)), el("td", {}, pct(m.precision_at_0_5pct_alerts)), el("td", {}, link("v" + v.version, url))));
+    });
+    const a = C.baseline.metrics, b = C.combined.metrics;
+    $("comparison-status").textContent = `${C.split}. ${fmtInt(b.test_rows)} test rows; fraud rate ${pct(b.fraud_rate, 2)}. Metrics precede final refit.`;
+    const delta = b.pr_auc - a.pr_auc;
+    $("comparison-delta").textContent = `PR-AUC change: ${delta >= 0 ? "+" : ""}${delta.toFixed(4)}` +
+      (a.pr_auc > 0 ? ` (${((b.pr_auc / a.pr_auc - 1) * 100).toFixed(1)}% relative). ` : ". ") +
+      (delta > 0 ? "Fresh features improved this holdout result." : "No improvement on this holdout; investigate before claiming uplift.");
+  } else {
+    $("comparison-status").textContent = "No verified paired comparison yet. Run the updated feature setup + training + serving job, then redeploy the app. Older single-model metrics are not a baseline comparison.";
+    $("comparison-delta").textContent = "";
+  }
+  $("deployment-status").textContent = M.champion_deployed
+    ? `At app deploy time, endpoint configuration references champion v${M.version}. Check the endpoint link for current readiness.`
+    : `Champion v${M.version || "–"} is not confirmed in the endpoint configuration. Check serving before inference.`;
 }
 
 refreshLive(); setInterval(refreshLive, 2000);

@@ -21,18 +21,25 @@ from databricks.sdk.service.serving import EndpointCoreConfigInput, ServedEntity
 p = argparse.ArgumentParser()
 for arg in ["--catalog", "--schema", "--endpoint_name", "--feature_endpoint_name", "--stream_features"]:
     p.add_argument(arg, required=True)
+p.add_argument("--batch_features", default="")
 a = p.parse_args()
+# Keep the existing feature-inspection endpoint streaming-only (no destructive rebuild).
+# The MODEL endpoint resolves both batch and streaming features through the champion's own lineage.
 FEATURE_NAMES = [i.split("=")[0].strip() for i in a.stream_features.split(",") if i.strip()]
 
 w = WorkspaceClient()
 fe = FeatureEngineeringClient()
 mlflow.set_registry_uri("databricks-uc")
 model_name = f"{a.catalog}.{a.schema}.fraud_detection_model"
-version = MlflowClient().get_model_version_by_alias(model_name, "champion").version
+champion = MlflowClient().get_model_version_by_alias(model_name, "champion")
+version = champion.version
+if a.batch_features:
+    run = MlflowClient().get_run(champion.run_id)
+    assert run.data.tags.get("feature_set") == "online_plus_offline", "Champion must be the combined model"
 
 # ---- Feature serving endpoint: start it first, it deploys while the model endpoint does ----
-# The spec name carries a hash of the feature list, so changing the features creates a new spec and the
-# endpoint is rebuilt on it (a spec can't be edited in place).
+# A new feature list gets a distinct spec. Preserve existing inspection endpoints;
+# switching immutable specs requires a separately named endpoint, never deletion.
 spec_hash = hashlib.md5(",".join(FEATURE_NAMES).encode()).hexdigest()[:6]
 spec_name = f"{a.catalog}.{a.schema}.fraud_live_features_{spec_hash}"
 features = [fe.get_feature(full_name=f"{a.catalog}.{a.schema}.{n}") for n in FEATURE_NAMES]
@@ -46,11 +53,8 @@ if a.feature_endpoint_name in existing:
     if current and current[0].entity_name == spec_name:
         print(f"Feature serving endpoint '{a.feature_endpoint_name}' already uses {spec_name}")
     else:
-        print(f"Feature list changed: rebuilding '{a.feature_endpoint_name}' on {spec_name}")
-        w.serving_endpoints.delete(a.feature_endpoint_name)
-        while a.feature_endpoint_name in [e.name for e in w.serving_endpoints.list()]:
-            time.sleep(5)
-        existing.remove(a.feature_endpoint_name)
+        print(f"Preserving existing inspection endpoint '{a.feature_endpoint_name}' on its current feature spec. "
+              f"To inspect another feature list, supply a new --feature_endpoint_name; candidate spec: {spec_name}.")
 if a.feature_endpoint_name not in existing:
     fe.create_feature_serving_endpoint(
         name=a.feature_endpoint_name,

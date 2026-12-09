@@ -54,6 +54,7 @@ resources:
               - --feature_endpoint=${var.feature_endpoint_name}
               # For the app's Feature store and Architecture tabs (links + feature list)
               - --stream_features=${var.stream_features}
+              - --batch_features=${var.batch_features}
               - --pipeline_name=${var.pipeline_name}
               - --job_names=${var.job_name},rtml-fraud-setup-train-serve-${workspace.current_user.domain_friendly_name},rtml-setup-all-${workspace.current_user.domain_friendly_name}
 

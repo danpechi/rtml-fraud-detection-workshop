@@ -18,6 +18,25 @@ generator Job ──a JSON file / second──▶ UC Volume ──Auto Loader─
 
 Everything runs inside Databricks. No Kafka, no cloud infrastructure, no network setup, no secrets.
 
+## App walkthrough and model comparison
+
+The app opens on **Overview / architecture**, with clickable steps:
+
+1. **Upstream data** — how the generator, Volume, Auto Loader and Lakeflow Spark Declarative Pipelines produce bronze/silver; links to the deployed job, pipeline and tables. Kafka/MSK, Kinesis, managed streaming connectors and Zerobus are explained as alternatives, not deployed dependencies.
+2. **Feature engineering** — 5 daily-slide batch features (7/30-day counts, 30-day amount average/max/std), 13 streaming rolling features, and 2 common request fields.
+3. **Train & deploy** — one MLflow parent run with two child runs: `offline_only` and `online_plus_offline`. Same rows, stratified 80/20 split, seed 42 and XGBoost recipe. Compare ROC-AUC, average precision (PR-AUC), precision/recall among exactly the top 0.5% of test scores (rounded up). Each run records the same test-ID hash. Models are refitted on all rows after holdout evaluation; displayed metrics are pre-refit.
+4. **Inference / live monitor** — the existing charts, simulator and burst action.
+
+Both variants use request amount/channel plus the same batch features. Only the combined model adds streaming features. “Offline-only” describes the feature set, not the training compute or serving storage: batch values are persisted offline and copied to Lakebase, while streaming features materialize online and are reconstructed from silver for training. The registered model aliases are `baseline` and `champion` (combined). The serving task explicitly verifies the champion's feature-set tag before deployment.
+
+The app reads a deploy-time snapshot of the paired runs and metrics. Until the updated training job runs, it shows **no paired comparison**, not invented uplift. Synthetic data and the random split make this a demonstration, not a production validation; production needs a time-based holdout and real delayed labels.
+
+### Updating an existing deployment
+
+Deploy the root bundle to upload the new source and parameters. Then run `rtml_setup_all` with only `features_train_serve+`: feature setup, both training variants, serving and smoke test, followed by app redeployment. Skip history creation and feed setup when they already exist. The feature-inspection endpoint remains streaming-only so the existing monitor is preserved; the model endpoint retrieves both feature families through model lineage. Allow batch materialization to finish before judging serving readiness. Keep the existing continuous ingestion feed running.
+
+The updated comparison is implemented in the root/`rtml` bundle scripts; the notebook's original Lab 4 bundle-generation exercise remains a separate legacy single-model exercise.
+
 ## What's in the repo
 
 | Path | What it is |
@@ -58,7 +77,7 @@ Everything runs inside Databricks. No Kafka, no cloud infrastructure, no network
 | 0 | Load the configuration | 2 min |
 | 1 | Start the Lakebase online store (runs in the background) | 5 min |
 | 2 | The labeled history, the feed (generator Job + continuous SDP), 13 streaming Feature Views, streaming materialization | 20 min |
-| 3 | Train the model on the Feature Views, start the serving endpoint (background) | 15 min |
+| 3 | Compare offline-only vs combined features in MLflow; register combined champion and start serving | 15–25 min |
 | 4 | Package it all as a Declarative Automation Bundle and deploy to dev | 20 min |
 | 5 | Score transactions through the endpoint | 10 min |
 | 5b | Drop a card-testing burst and watch the features and the score move | 10 min |

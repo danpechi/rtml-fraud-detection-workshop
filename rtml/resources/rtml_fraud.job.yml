@@ -3,8 +3,9 @@ resources:
     rtml_fraud:
       name: rtml-fraud-setup-train-serve
       description: >-
-        Creates the online feature store and the streaming Feature Views (several aggregations and windows) on transactions_silver, trains the fraud model
-        on them (point-in-time correct), registers it, and serves it on a Model Serving endpoint with automatic
+        Creates the online feature store, the batch (offline) and streaming (online) Feature Views on transactions_silver, trains a
+        baseline on the batch features only and a champion on batch + streaming (point-in-time correct, one MLflow experiment),
+        registers both, and serves the champion on a Model Serving endpoint with automatic
         online feature lookup. Ends with a scoring smoke test.
       max_concurrent_runs: 1
       timeout_seconds: 7200
@@ -18,6 +19,7 @@ resources:
               - --catalog=${var.catalog}
               - --schema=${var.schema}
               - --stream_features=${var.stream_features}
+              - --batch_features=${var.batch_features}
               - --online_store=${var.online_store}
 
         - task_key: train
@@ -30,6 +32,7 @@ resources:
               - --catalog=${var.catalog}
               - --schema=${var.schema}
               - --stream_features=${var.stream_features}
+              - --batch_features=${var.batch_features}
 
         - task_key: serve
           depends_on:
@@ -41,6 +44,7 @@ resources:
               - --catalog=${var.catalog}
               - --schema=${var.schema}
               - --stream_features=${var.stream_features}
+              - --batch_features=${var.batch_features}
               - --endpoint_name=${var.endpoint_name}
               - --feature_endpoint_name=${var.feature_endpoint_name}
 

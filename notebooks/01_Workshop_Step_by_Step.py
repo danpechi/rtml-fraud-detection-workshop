@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Real-Time ML Workshop · Fraud detection without Kafka
 # MAGIC ## Step-by-step notebook
@@ -583,7 +587,13 @@ except Exception as e:
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## 🤖 Lab 3: Train the Model and Create the Endpoint (start it, don't wait)
+# MAGIC ## Lab 3: Compare offline-only vs online + offline, then deploy the combined model
+# MAGIC
+# MAGIC The next cell reuses the root bundle scripts: register/materialize 5 batch features, train two XGBoost variants on exactly the same stratified 80/20 split, log paired MLflow child runs, and register `baseline` / combined `champion`. Both share amount and channel request fields. Compare PR-AUC (average precision), ROC-AUC and precision/recall at a 0.5% alert budget. Holdout metrics are calculated before refitting the fixed recipes on all rows.
+# MAGIC
+# MAGIC The random split is a synthetic demonstration, not a production time-based validation. The endpoint cell below deploys the exact combined champion version. The app's training tab links to both runs and reports actual uplift, including if none is observed.
+# MAGIC
+# MAGIC Original concepts and troubleshooting (the implementation below now compares both feature sets):
 # MAGIC
 # MAGIC > | | |
 # MAGIC > |---|---|
@@ -610,55 +620,32 @@ except Exception as e:
 # COMMAND ----------
 
 # DBTITLE 1,Train on Feature Views and log with lineage
-import mlflow
+# Reuse the same implementation as the automated job so notebook/app comparisons cannot drift.
+import runpy
+import sys
+from pathlib import Path
 from mlflow.tracking import MlflowClient
-from sklearn.preprocessing import FunctionTransformer
-from sklearn.pipeline import Pipeline
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import roc_auc_score, classification_report
-from xgboost import XGBClassifier
+import mlflow
 
-mlflow.set_registry_uri("databricks-uc")
-mlflow.set_experiment(f"/Users/{username}/rtml_workshop_fraud_detection")
-
-labeled_df = spark.table(SOURCE_TABLE).select(
-    "customer_id", "transaction_timestamp", "transaction_amount",
-    F.col("is_online").cast("int").alias("is_online"), "is_fraud",
-)
-training_set = fe.create_training_set(df=labeled_df, features=request_features + stream_features, label="is_fraud")
-pdf = training_set.load_df().toPandas()
-
-X, y = pdf.drop(columns=["is_fraud"]), pdf["is_fraud"]
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
-
-# At serving, the endpoint passes the model only the declared features (request-time + looked-up), not the keys and
-# not the raw request columns. Selecting the features by name behaves the same in training and in serving.
-MODEL_COLS = REQUEST_FEATURE_NAMES + list(STREAM_FEATURES)
-
-def select_model_columns(df):
-    return df[MODEL_COLS].astype("float64")
-
-model = Pipeline([
-    ("select", FunctionTransformer(select_model_columns)),
-    ("xgb", XGBClassifier(
-        n_estimators=200, max_depth=5, learning_rate=0.1, eval_metric="logloss",
-        scale_pos_weight=(y_train == 0).sum() / max((y_train == 1).sum(), 1),
-    )),
-])
-
-with mlflow.start_run(run_name="fraud_xgboost_feature_views"):
-    model.fit(X_train, y_train)
-    auc = roc_auc_score(y_test, model.predict_proba(X_test)[:, 1])
-    mlflow.log_metric("auc_roc", auc)
-    fe.log_model(
-        model=model, artifact_path="fraud_model", flavor=mlflow.sklearn,
-        training_set=training_set, registered_model_name=MODEL_NAME,
-        pyfunc_predict_fn="predict_proba",   # serving returns [P(legit), P(fraud)] instead of a 0/1 class
-    )
-
-model_version = max(int(v.version) for v in MlflowClient().search_model_versions(f"name='{MODEL_NAME}'"))
-print(f"✅ Registered {MODEL_NAME} v{model_version} | AUC-ROC {auc:.3f}")
-print(classification_report(y_test, model.predict(X_test), target_names=["Legitimate", "Fraud"]))
+repo_root = Path(REPO_ROOT)  # discovered and checked by 00_Config
+batch_spec = BATCH_FEATURES_STR
+stream_spec = STREAM_FEATURES_STR
+common = [f'--catalog={catalog_name}', f'--schema={schema_name}',
+          f'--stream_features={stream_spec}', f'--batch_features={batch_spec}']
+old_argv = sys.argv[:]
+try:
+    sys.argv = ['setup_features.py', *common, f'--online_store={ONLINE_STORE_NAME}']
+    runpy.run_path(str(repo_root / 'rtml/src/setup_features.py'), run_name='__main__')
+    sys.argv = ['train_and_register.py', *common]
+    trained = runpy.run_path(str(repo_root / 'rtml/src/train_and_register.py'), run_name='__main__')
+finally:
+    sys.argv = old_argv
+pdf, model = trained['pdf'], trained['model']
+MODEL_COLS = trained['FEATURE_NAMES']
+mlflow.set_registry_uri('databricks-uc')
+model_version = MlflowClient().get_model_version_by_alias(MODEL_NAME, 'champion').version
+print('Combined champion:', MODEL_NAME, model_version)
+print('Comparison:', trained['results'])
 
 # COMMAND ----------
 
@@ -706,7 +693,9 @@ print("👉 Don't wait: move on to Lab 4. Lab 5 checks the endpoint is ready bef
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## 📦 Lab 4: Package what you built as a bundle (while the endpoint spins up)
+# MAGIC ## Lab 4: Package what you built as a bundle (optional original exercise)
+# MAGIC
+# MAGIC **For the five-tab app and paired comparison, use the existing repo-root bundle and `rtml/` scripts.** Lab 3 above now uses those shared scripts. The bundle generator below is preserved as the original streaming-only packaging exercise: it does not include the new batch baseline/comparison. Do not deploy that generated single-model job over the combined champion if you want to preserve the new app story.
 # MAGIC
 # MAGIC > | | |
 # MAGIC > |---|---|

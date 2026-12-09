@@ -66,6 +66,16 @@ variables:
       amount_max_1h=max:transaction_amount:1h,
       amount_max_24h=max:transaction_amount:24h,
       amount_std_24h=std:transaction_amount:24h
+  batch_features:
+    description: >-
+      Batch (offline) Feature Views as name=operator:column:window:slide. Same format and default as
+      rtml/databricks.yml. The baseline model uses only these; the champion adds the streaming features.
+    default: >-
+      txn_count_7d=count:transaction_id:7d:1d,
+      txn_count_30d=count:transaction_id:30d:1d,
+      amount_avg_30d=avg:transaction_amount:30d:1d,
+      amount_max_30d=max:transaction_amount:30d:1d,
+      amount_std_30d=std:transaction_amount:30d:1d
 
 targets:
   dev:
