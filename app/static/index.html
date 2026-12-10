@@ -185,6 +185,13 @@
   .warnbox { background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .3); color: #fde68a; font-size: 15px;
              border-radius: 12px; padding: 14px 18px; margin: 20px 0; }
   ul.tight { color: #c3cde0; font-size: 15px; line-height: 1.7; }
+  /* red latency disclaimers + glossary */
+  .latency-warn { background: rgba(248, 113, 113, .12); border: 1px solid #f87171; border-left: 6px solid #ef4444; color: #fecaca;
+                  border-radius: 12px; padding: 14px 18px; margin: 0 0 20px; font-size: 15px; }
+  .latency-warn b { color: #f87171; }
+  .latency-warn a, .redline a { color: #fca5a5; text-decoration: underline; }
+  .redline { color: #f87171; font-weight: 600; }
+  .terms td:first-child { white-space: nowrap; font-weight: 600; color: #fff; }
   .fbox { background: var(--card); border-color: var(--line); border-top-color: var(--accent); border-radius: 14px; padding: 16px; }
   .fbox .ft { font-size: 15px; color: #fff; } .fbox .fd { font-size: 13.5px; } .fbox .fl { font-size: 13px; color: #9db4ff; }
   a.fbox:hover { box-shadow: 0 6px 24px rgba(124, 156, 255, .2); border-color: #3b4d73; }
@@ -210,10 +217,11 @@
 </header>
 <main>
 <div id="tab-live" class="tab" hidden>
+  <div class="latency-warn"><b>Workshop latency, not production latency.</b> The seconds on this page come from the Kafka-free path this workshop uses: JSON files → <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/index/">Auto Loader</a> → <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ldp/index/">pipeline</a> → Delta <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/tables/features/change-data-feed/">change data feed</a> → micro-batch materialization into Lakebase. Real event streams are much faster: Feature Views on a Kafka <code>StreamSource</code> deliver a <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">p99 end-to-end latency of about 200 ms</a>.</div>
   <section class="kpis">
     <div class="card kpi"><div class="label">Row upserts in Lakebase</div><div class="value" id="k-upserts">–</div><div class="note">last 60 s · all online-store tables · source: Lakebase <code>commit_time</code></div></div>
     <div class="card kpi"><div class="label">Last commit</div><div class="value" id="k-age">–</div><div class="note">seconds since the newest write · should stay under ~30 s while the SDP runs</div></div>
-    <div class="card kpi"><div class="label">Sync lag (p50 / p95)</div><div class="value" id="k-lag">–</div><div class="note">last 5 min · event time → committed in Lakebase · new-event writes only</div></div>
+    <div class="card kpi"><div class="label">Sync lag (p50 / p95)</div><div class="value" id="k-lag">–</div><div class="note">last 5 min · event time → committed in Lakebase · new-event writes only<br><span class="redline">Workshop path. Real streams: ~200 ms p99</span></div></div>
     <div class="card kpi"><div class="label">Customers in online store</div><div class="value" id="k-cust">–</div><div class="note" id="k-tables">one row per customer (latest feature values)</div></div>
   </section>
 
@@ -226,7 +234,7 @@
       </div>
       <div class="card">
         <h2>Sync lag: how far Lakebase trails the transaction clock</h2>
-        <div class="sub">Seconds from the event timestamp to the Lakebase commit, per 10 s bucket (average and worst row). The generator spreads event times over its 1 s file interval, so up to ~1 s of this is the file cadence itself.</div>
+        <div class="sub">Seconds from the event timestamp to the Lakebase commit, per 10 s bucket (average and worst row). The generator spreads event times over its 1 s file interval, so up to ~1 s of this is the file cadence itself. <span class="redline">These seconds are a workshop artifact (files + change data feed); a Kafka StreamSource is sub-second.</span></div>
         <div class="chart small"><canvas id="c-lag"></canvas></div>
       </div>
       <div class="card">
@@ -239,7 +247,7 @@
     <div class="stack">
       <div class="card">
         <h2>Model simulator</h2>
-        <div class="sub">Scores a transaction with the live Lakebase features through the model endpoint.</div>
+        <div class="sub">Scores a transaction with the live <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/oltp/projects/index/">Lakebase</a> features through the <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/model-serving/index/">model endpoint</a>, which <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/automatic-feature-lookup/">looks the features up automatically</a>.</div>
         <label for="cust">Customer</label>
         <input id="cust" type="text" autocomplete="off" spellcheck="false" placeholder="CUST_123">
         <div class="hot" id="hot"></div>
@@ -273,7 +281,7 @@
 
       <div class="card">
         <h2>Live features used by the model</h2>
-        <div class="sub">Looked up from Lakebase through the feature serving endpoint. Red/green = changed since the previous score.</div>
+        <div class="sub">Looked up from Lakebase through the <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-function-serving/">feature serving endpoint</a>. Red/green = changed since the previous score.</div>
         <div class="table-scroll"><table class="feat" id="t-feat"><tbody><tr><td class="empty">Score a customer to see its features.</td></tr></tbody></table></div>
       </div>
     </div>
@@ -287,22 +295,22 @@
   <div class="warnbox" id="ctx-missing-f" hidden>No <code>context.json</code> found: redeploy the app with <code>app/deploy_app.py</code> (or the <code>deploy_app</code> task of the setup job) to fill in the model and the links.</div>
   <h2>2 · Feature engineering and Feature Store</h2>
   <p class="lead"><b>What:</b> combine a customer's historical profile with activity from the last few minutes.
-    <b>How:</b> define governed Feature Views once, reconstruct past values for training, and materialize current values to Lakebase for low-latency lookup.
+    <b>How:</b> define governed <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">Feature Views</a> once, reconstruct past values for training, and materialize current values to Lakebase for low-latency lookup.
     Both models receive the same amount and online/offline-channel request fields. The baseline uses batch features only; the combined model also uses streaming features.</p>
   <div class="steps">
     <div class="card step"><h3><span class="n">1</span>Define</h3>
-      <p>Feature Views on a <code>DeltaTableSource</code> over <code>transactions_silver</code>, keyed on <code>customer_id</code>, time series on <code>transaction_timestamp</code>, daily sliding windows over 7/30 days (batch) and rolling windows from 1 minute to 24 hours (streaming).</p></div>
+      <p><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">Feature Views</a> on a <code>DeltaTableSource</code> over <code>transactions_silver</code> (the <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/lakehouse/medallion/">silver</a> table), keyed on <code>customer_id</code>, time series on <code>transaction_timestamp</code>, daily sliding windows over 7/30 days (batch) and rolling windows from 1 minute to 24 hours (streaming).</p></div>
     <div class="card step"><h3><span class="n">2</span>Materialize</h3>
-      <p>Batch features use <code>SlidingWindow</code> with a 1-day slide and <code>TableTrigger</code>: persisted offline, copied online as <code>fraud_batch_online_*</code>. Streaming features use <code>StreamingMode</code> on silver's change data feed → <code id="f-prefix">fraud_stream_online_*</code> in Lakebase. Separate materializations, same customer key.</p></div>
+      <p>Batch features use <code>SlidingWindow</code> with a 1-day slide and <code>TableTrigger</code>: persisted offline, copied online as <code>fraud_batch_online_*</code>. Streaming features use <code>StreamingMode</code> on silver's <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/tables/features/change-data-feed/">change data feed</a> → <code id="f-prefix">fraud_stream_online_*</code> in the <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/online-feature-store/">Lakebase online store</a>. Separate materializations, same customer key.</p></div>
     <div class="card step"><h3><span class="n">3</span>Train</h3>
-      <p><code>create_training_set</code> joins each labeled transaction to the feature values <b>as they were at that moment</b> (point in time), computed from the same silver table. Only prior activity contributes; no labels enter the feature definitions. Daily boundaries model the batch profile's staleness.</p></div>
+      <p><code>create_training_set</code> joins each labeled transaction to the feature values <b>as they were at that moment</b> (<a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/time-series/">point in time</a>), computed from the same silver table. Only prior activity contributes; no labels enter the feature definitions. Daily boundaries model the batch profile's staleness.</p></div>
     <div class="card step"><h3><span class="n">4</span>Serve</h3>
-      <p><code>fe.log_model</code> records which Feature Views the model uses. The serving endpoint looks them up in Lakebase by itself: the caller sends only <code>customer_id</code>, the timestamp, the amount and <code>is_online</code>.</p></div>
+      <p><code>fe.log_model</code> records which Feature Views the model uses. The serving endpoint <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/automatic-feature-lookup/">looks them up in Lakebase by itself</a>: the caller sends only <code>customer_id</code>, the timestamp, the amount and <code>is_online</code>.</p></div>
   </div>
 
   <div class="card" style="margin-bottom:14px">
     <h2>The features the model uses</h2>
-    <div class="sub" id="f-sub">Importance comes from the training run behind the served model version. Live value = the last customer you scored in Inference. The inspection endpoint returns streaming values only; batch values are looked up internally by the model.</div>
+    <div class="sub" id="f-sub">Importance comes from the training run behind the served model version. Live value = the last customer you scored in Inference. The <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-function-serving/">inspection endpoint</a> returns streaming values only; batch values are looked up internally by the model.</div>
     <div class="table-scroll"><table id="t-features"><thead><tr><th>Feature</th><th>Type</th><th>Aggregation</th><th>Column</th><th>Window</th><th>What it catches</th><th>Importance</th><th class="num">Live value <span id="f-cust"></span></th></tr></thead>
       <tbody><tr><td class="empty" colspan="8">Loading…</td></tr></tbody></table></div>
     <div class="linkrow" id="f-links"></div>
@@ -324,7 +332,7 @@
         <li><code>transaction_amount</code> + <code>is_online</code> (sent with the request) carry the risky-segment rule.</li>
         <li>The short-window counts (<code>txn_count_1m</code>, <code>txn_count_10m</code>) and sums catch bursts: a dozen transactions in minutes stands out against a customer's normal rhythm.</li>
         <li>The 1 h / 24 h averages, maxima and standard deviation give the customer's baseline, so the same amount can look normal for one customer and odd for another.</li>
-        <li>Watch it live: send a burst in the Live monitor tab and see <code>txn_count_10m</code> and the score jump within seconds.</li>
+        <li>Watch it live: send a burst in the Live monitor tab and see <code>txn_count_10m</code> and the score jump within seconds. <span class="redline">Seconds here; milliseconds with a Kafka StreamSource.</span></li>
       </ul>
     </div>
   </div>
@@ -371,9 +379,9 @@
     <div class="card">
       <h2>Why an online feature store</h2>
       <ul class="tight">
-        <li>The endpoint looks the features up in Lakebase by customer ID: no joins or aggregations at request time, and callers don't need to know the features.</li>
+        <li>The endpoint <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/automatic-feature-lookup/">looks the features up</a> in <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/oltp/projects/index/">Lakebase</a> by customer ID: no joins or aggregations at request time, and callers don't need to know the features.</li>
         <li>Shared definitions reduce train/serve skew: training reconstructs historical values, while serving retrieves latest materialized values. Monitor freshness and streaming-window warm-up.</li>
-        <li>Use the Inference tab to measure current event-to-Lakebase lag. Kafka-backed Feature View Streams offer another path when lower freshness latency is required; a Kafka input alone does not guarantee sub-second end-to-end latency.</li>
+        <li>Use the Inference tab to measure current event-to-Lakebase lag (<span class="redline">seconds in this workshop because of the file + change data feed path; about 200 ms p99 with a Kafka StreamSource</span>). Kafka-backed Feature View Streams offer another path when lower freshness latency is required; a Kafka input alone does not guarantee sub-second end-to-end latency.</li>
       </ul>
     </div>
     <div class="card">
@@ -381,17 +389,34 @@
       <table id="t-res"><thead><tr><th>Object</th><th>What it is</th></tr></thead><tbody><tr><td class="empty" colspan="2">Loading…</td></tr></tbody></table>
     </div>
   </div>
+  <div class="card" style="margin-bottom:28px">
+    <h2>Terms used in this workshop</h2>
+    <div class="sub">Every term links to the Databricks documentation.</div>
+    <table class="terms"><tbody>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/lakehouse/medallion/">Bronze / silver</a></td><td>Layers of the medallion pattern. Bronze (<code>transactions_raw</code>) is raw records as they landed; silver (<code>transactions_silver</code>) is cleaned, typed and validated, and is what features and training read.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ldp/index/">SDP / pipeline</a></td><td>Lakeflow Spark Declarative Pipelines: declare the tables, the platform runs them incrementally (continuously here).</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/index/">Auto Loader</a></td><td>Picks up new files in the landing <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/volumes/index/">Volume</a> incrementally.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/tables/features/change-data-feed/">Change data feed</a></td><td>Row-level change log of a Delta table; the streaming features read silver's change feed.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">Feature View</a></td><td>A governed feature definition (aggregation, column, window), reused for training and serving.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/online-feature-store/">Online store / Lakebase</a></td><td>Low-latency copy of the latest feature values, one row per customer, in <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/oltp/projects/index/">Lakebase</a> (managed Postgres).</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/time-series/">Point-in-time join</a></td><td>Training rows use feature values as they were when each transaction happened, so no future data leaks in.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/automatic-feature-lookup/">Automatic feature lookup</a></td><td>The <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/model-serving/index/">Model Serving</a> endpoint fetches the model's features by key; callers send only the customer ID and request fields.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-function-serving/">Feature serving endpoint</a></td><td>Returns raw feature values without a model; this app uses it to show live features.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/manage-model-lifecycle/index/">baseline / champion</a></td><td>Unity Catalog model aliases: the offline-only model and the served combined model.</td></tr>
+      <tr><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/mlflow/experiments/">MLflow runs</a></td><td>Where training parameters, metrics and the model comparison are logged.</td></tr>
+    </tbody></table>
+  </div>
   <div class="foot" id="ctx-at"></div>
 </div>
 <div id="tab-upstream" class="tab" hidden>
   <h2>1 · Upstream data: how Lakeflow Spark Declarative Pipelines works</h2>
   <p class="lead"><b>What:</b> turn raw incoming events into a clean, replayable Delta history for features and labels.
-    <b>How:</b> declare the transformations and their dependencies; the managed pipeline orchestrates incremental processing and maintains checkpoints.</p>
+    <b>How:</b> with <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ldp/index/">Lakeflow Spark Declarative Pipelines</a>, declare the transformations and their dependencies; the managed pipeline orchestrates incremental processing and maintains checkpoints.</p>
   <div class="steps">
-    <div class="card step"><h3>Generate &amp; land</h3><p>The generator job writes synthetic JSON files to a Unity Catalog Volume every second. A separate history table seeds the workshop.</p></div>
-    <div class="card step"><h3>Bronze: ingest</h3><p>Auto Loader's <code>cloudFiles</code> source discovers new files incrementally. <code>transactions_raw</code> retains the incoming records.</p></div>
-    <div class="card step"><h3>Silver: prepare</h3><p>The pipeline parses and types transactions, combines history with live events, and writes <code>transactions_silver</code>. Open the pipeline to inspect the exact transformations and DAG.</p></div>
-    <div class="card step"><h3>Publish changes</h3><p>Silver has Delta change data feed enabled. Streaming feature materialization consumes new commits; batch features and training use its historical data.</p></div>
+    <div class="card step"><h3>Generate &amp; land</h3><p>The generator <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/jobs/index/">job</a> writes synthetic JSON files to a <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/volumes/index/">Unity Catalog Volume</a> every second. A separate history table seeds the workshop.</p></div>
+    <div class="card step"><h3>Bronze: ingest</h3><p><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/lakehouse/medallion/">Bronze</a> = raw records as they landed. <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/index/">Auto Loader</a>'s <code>cloudFiles</code> source discovers new files incrementally. <code>transactions_raw</code> retains the incoming records.</p></div>
+    <div class="card step"><h3>Silver: prepare</h3><p><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/lakehouse/medallion/">Silver</a> = cleaned, typed and validated data that features and training read. The pipeline's <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables/">streaming tables</a> parse and type transactions, combine history with live events, and write <code>transactions_silver</code>. Open the pipeline to inspect the exact transformations and DAG.</p></div>
+    <div class="card step"><h3>Publish changes</h3><p>Silver has Delta <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/tables/features/change-data-feed/">change data feed</a> enabled. Streaming feature materialization consumes new commits; batch features and training use its historical data.</p></div>
   </div>
   <div class="linkrow" id="upstream-links"></div>
   <div class="card" style="margin-top:14px"><h2>Other ways to load streaming data</h2>
@@ -421,10 +446,10 @@
     <p id="comparison-delta"></p><div class="linkrow" id="training-links"></div>
   </div>
   <div class="steps" style="margin-top:14px">
-    <div class="card step"><h3>Reconstruct</h3><p><code>create_training_set</code> computes historical feature values point-in-time from silver. Neither feature family reads fraud labels.</p></div>
-    <div class="card step"><h3>Compare in MLflow</h3><p>One parent comparison run, two child runs. Identical stratified 80/20 split (seed 42), with a test-transaction hash proving row alignment. PR-AUC is average precision; alert metrics select exactly the top 0.5% (rounded up).</p></div>
-    <div class="card step"><h3>Register</h3><p>After holdout evaluation, refit the fixed recipes on all rows. <code>fe.log_model</code> saves feature lineage; Unity Catalog aliases identify <code>baseline</code> and the combined <code>champion</code>.</p></div>
-    <div class="card step"><h3>Deploy combined</h3><p>The serving task resolves the exact champion version. Model Serving automatically retrieves both batch and streaming features from Lakebase. The existing live inspector stays streaming-only.</p></div>
+    <div class="card step"><h3>Reconstruct</h3><p><code>create_training_set</code> computes historical feature values <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/time-series/">point-in-time</a> from silver. Neither feature family reads fraud labels.</p></div>
+    <div class="card step"><h3>Compare in MLflow</h3><p>One parent <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/mlflow/experiments/">MLflow</a> comparison run, two child runs. Identical stratified 80/20 split (seed 42), with a test-transaction hash proving row alignment. PR-AUC is average precision; alert metrics select exactly the top 0.5% (rounded up).</p></div>
+    <div class="card step"><h3>Register</h3><p>After holdout evaluation, refit the fixed recipes on all rows. <code>fe.log_model</code> saves feature lineage; <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/manage-model-lifecycle/index/">Unity Catalog aliases</a> identify <code>baseline</code> and the combined <code>champion</code>.</p></div>
+    <div class="card step"><h3>Deploy combined</h3><p>The serving task resolves the exact champion version. <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/model-serving/index/">Model Serving</a> <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/automatic-feature-lookup/">automatically retrieves</a> both batch and streaming features from Lakebase. The existing live inspector stays streaming-only.</p></div>
   </div>
   <div class="warnbox">Synthetic demonstration, not production validation: the random split can put events from the same customer or burst on both sides. Use a later time-window holdout and delayed chargeback labels before drawing production conclusions. Improvement is measured, never guaranteed or hard-coded.</div>
   <p id="deployment-status"></p>
@@ -605,7 +630,7 @@ function checkWatch(d) {
   if (!watch || d.customer_id !== watch.customer_id) return;
   const n = d.features.txn_count_10m || 0;
   if (n > watch.base) {
-    sim(`Burst visible in Lakebase after ${((d.scored_at - watch.sentAt) / 1000).toFixed(0)} s (txn_count_10m ${watch.base} → ${n}). Score updated.`, "good");
+    sim(`Burst visible in Lakebase after ${((d.scored_at - watch.sentAt) / 1000).toFixed(0)} s (txn_count_10m ${watch.base} → ${n}). Score updated. (Workshop path: real event streams update in milliseconds.)`, "good");
     watch = null;
   } else if (d.scored_at - watch.sentAt > 120000) {
     sim("The burst hasn't shown up after 2 min. Is the SDP pipeline running?", "bad"); watch = null;

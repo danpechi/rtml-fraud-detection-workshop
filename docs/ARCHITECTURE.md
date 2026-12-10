@@ -62,6 +62,9 @@ To use your own data, produce a table with these columns (or change the Feature 
 
 ## Latency
 
+> [!CAUTION]
+> **Workshop latency, not production latency.** These seconds come from the Kafka-free path this workshop uses: files, [Auto Loader](https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/index/), a pipeline, then the Delta [change data feed](https://docs.databricks.com/aws/en/tables/features/change-data-feed/) read by micro-batch materialization. Real event streams are much faster: Feature Views on a Kafka `StreamSource` deliver a [p99 end-to-end latency of about 200 milliseconds](https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/).
+
 Defaults: a file per second, SDP flows on a 1 s trigger. Measured per hop:
 
 | Hop | p50 | p95 | Where it comes from |

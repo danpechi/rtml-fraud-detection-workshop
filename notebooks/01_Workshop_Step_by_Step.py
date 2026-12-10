@@ -68,6 +68,8 @@
 # MAGIC
 # MAGIC > ⚖️ **Trade-off vs. a Kafka stream.** A `StreamSource` on Kafka runs in true real-time mode (p99 ~200 ms). A `DeltaTableSource` runs in continuous **micro-batch** mode: expect **about 10–12 seconds** from the file landing to the value in the endpoint (measured; Lab 5c shows where the time goes). That is real-time for most fraud signals (velocity over minutes), and it needs nothing but a Volume. Need sub-second? Keep this design and swap the source for Kafka.
 # MAGIC
+# MAGIC <div style="border-left:6px solid #dc2626; background:#fef2f2; color:#b91c1c; padding:10px 14px; border-radius:6px;"><b>Workshop latency, not production latency.</b> The seconds you'll measure come from the Kafka-free path this workshop uses (files &rarr; <a href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/index/">Auto Loader</a> &rarr; pipeline &rarr; Delta <a href="https://docs.databricks.com/aws/en/tables/features/change-data-feed/">change data feed</a> &rarr; micro-batch materialization). Real event streams are much faster: Feature Views on a Kafka <code>StreamSource</code> deliver a <a href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">p99 end-to-end latency of about 200 ms</a>.</div>
+# MAGIC
 # MAGIC > 💡 **Pre-provision the online store.** Provisioning takes a few minutes. If you run a workshop for others, run Lab 1 beforehand: Lab 1 detects and reuses the store.
 
 # COMMAND ----------
@@ -718,6 +720,8 @@ print("👉 Don't wait: move on to Lab 4. Lab 5 checks the endpoint is ready bef
 # MAGIC 3. No GitHub yet? You can still do this lab in a plain workspace folder: the cell writes a dev-only `databricks.yml` when there isn't one. Skip Lab 6.
 # MAGIC
 # MAGIC > 💡 **Same refresh policy as the notebook.** In Lab 2 you materialized with `StreamingMode()` (a continuous pipeline, tens of seconds). The bundle declares the same thing with `streaming_mode: STREAMING_MODE_TYPE_MBM`, so the online store keeps following `transactions_silver` as the SDP commits. The bundle docs list MBM for Kinesis sources only: if validation rejects it for a Delta source, the fallback is a **table trigger** (refresh on table change, at most every 5 minutes), which is not continuous. That's the freshness trade-off to discuss with the customer, and the reason a real Kafka `StreamSource` (RTM, ~200 ms) still wins for sub-second needs.
+# MAGIC
+# MAGIC <div style="border-left:6px solid #dc2626; background:#fef2f2; color:#b91c1c; padding:10px 14px; border-radius:6px;"><b>Workshop latency, not production latency.</b> "Tens of seconds" is a property of this file + change data feed path. Real event streams on a Kafka <code>StreamSource</code> reach a <a href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">p99 end-to-end latency of about 200 ms</a>.</div>
 
 # COMMAND ----------
 
@@ -1075,6 +1079,8 @@ for r, p in zip(records, resp.predictions):
 # MAGIC 4. **After:** poll until the features move, and read the end-to-end delay. `txn_count_10m` and `amount_sum_10m` jump within tens of seconds of the file landing (file → Auto Loader → silver commit → change feed → online store), and `txn_count_1h` rises with them. The fraud score rises because the model learned short-window velocity from the planted bursts.
 # MAGIC 5. **Trace it:** a query shows the burst in `transactions_silver` with its ingestion delay.
 # MAGIC
+# MAGIC <div style="border-left:6px solid #dc2626; background:#fef2f2; color:#b91c1c; padding:10px 14px; border-radius:6px;"><b>Workshop latency, not production latency.</b> The delay you'll read here is seconds because of the file + change data feed path. Real event streams on a Kafka <code>StreamSource</code> reach a <a href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">p99 end-to-end latency of about 200 ms</a>.</div>
+# MAGIC
 # MAGIC > 💡 **Step-by-step Genie prompt:**
 # MAGIC > ```
 # MAGIC > For a customer with no fraud history, query the feature serving endpoint
@@ -1171,6 +1177,8 @@ display(spark.sql(f"""
 # MAGIC > | ⏱️ **Time** | ~5 minutes |
 # MAGIC > | ✅ **You'll know it worked when** | A table with the median and 95th-percentile delay of each hop, measured on the live feed. |
 # MAGIC > | 🛟 **If it fails** | No rows: the generator or the SDP isn't running (re-run S2). A parse error on the file name: the files weren't written by this project's generator. |
+# MAGIC
+# MAGIC <div style="border-left:6px solid #dc2626; background:#fef2f2; color:#b91c1c; padding:10px 14px; border-radius:6px;"><b>Workshop latency, not production latency.</b> Every hop below is measured on this workshop's Kafka-free path (files &rarr; Auto Loader &rarr; pipeline &rarr; Delta change data feed &rarr; micro-batch materialization), so expect seconds. Real event streams on a Kafka <code>StreamSource</code> reach a <a href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">p99 end-to-end latency of about 200 ms</a>.</div>
 # MAGIC
 # MAGIC Every file the generator writes carries its own **write time in the file name** (`txns_<UTC timestamp>_<id>.json`). Combined with the event time inside the file and the pipeline's ingestion time, that gives you the delay of each hop with plain SQL:
 # MAGIC
