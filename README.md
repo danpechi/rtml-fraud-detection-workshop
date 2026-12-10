@@ -1,6 +1,6 @@
 # Real-Time ML Workshop: fraud detection on Databricks, without Kafka
 
-Build a real-time fraud-detection system end to end, in your own workspace, in about two hours: a file feed, a continuous
+Build a real-time fraud-detection system end to end, in your own workspace (about 15–20 minutes with the one-click bundle setup, or about two hours following the guided labs): a file feed, a continuous
 [pipeline](https://docs.databricks.com/aws/en/ldp/index/), streaming [Feature Views](https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/), the [Lakebase online feature store](https://docs.databricks.com/aws/en/machine-learning/feature-store/online-feature-store/), a model served with [automatic feature lookup](https://docs.databricks.com/aws/en/machine-learning/feature-store/automatic-feature-lookup/),
 and a live [Databricks App](https://docs.databricks.com/aws/en/dev-tools/databricks-apps/index/) that shows the online store updating as new events arrive.
 
@@ -25,7 +25,7 @@ The repo root is a [Declarative Automation Bundle](https://docs.databricks.com/a
 1. **Clone the repo into the workspace.** *Workspace ▸ Create ▸ [Git folder](https://docs.databricks.com/aws/en/repos/index/)*, paste this repo's URL.
 2. **Pick your catalog.** Open `databricks.yml` and, under `targets ▸ dev ▸ variables`, set `catalog:` to an existing catalog you can write to (default: `main`).
 3. **Deploy.** With `databricks.yml` open, click the **Deployments** icon (rocket) in the [bundle editor](https://docs.databricks.com/aws/en/dev-tools/bundles/workspace-deploy/), choose the `dev` target, click **Deploy**, review, and confirm. This creates the schema, landing [Volume](https://docs.databricks.com/aws/en/volumes/index/), generator Job, continuous pipeline, model Job and setup Job.
-4. **Run the setup.** In the **Bundle resources** pane, click the play icon next to **`rtml_setup_all`** (shown as `rtml-setup-all-<you>`). It takes about 45–75 minutes:
+4. **Run the setup.** In the **Bundle resources** pane, click the play icon next to **`rtml_setup_all`** (shown as `rtml-setup-all-<you>`). It takes about **15–20 minutes** (measured: ~18 min on a first run, ~15 min on a re-run; most of it is the `serve` step deploying the endpoint, ~8 min, and `train`, ~3 min):
    `create_history` → `start_feed` → `features_train_serve` (online store, Feature Views, training, serving, smoke test) → `deploy_app`.
 5. **Open the app.** The `deploy_app` task prints the URL; it is also under *Compute ▸ Apps* as `rtml-monitor-<you>`.
 

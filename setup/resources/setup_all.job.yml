@@ -7,7 +7,7 @@ resources:
         and the generator, runs the Feature Views / training / serving job, then deploys the live monitor app.
         Every task is re-runnable: existing tables, runs, stores, endpoints and the app are reused.
       max_concurrent_runs: 1
-      timeout_seconds: 14400   # 4 h safety net; a full run is usually 45-75 min
+      timeout_seconds: 14400   # 4 h safety net; a full run is usually 15-20 min
 
       tasks:
         - task_key: create_history

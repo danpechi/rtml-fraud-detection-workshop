@@ -58,7 +58,7 @@ One-go setup with the master bundle, from the repo root (web terminal or your ma
 ```bash
 databricks bundle validate --strict
 databricks bundle deploy                  # schema, landing Volume, generator Job, continuous SDP, model Job, setup Job
-databricks bundle run rtml_setup_all      # ~45-75 min, prints the app URL at the end
+databricks bundle run rtml_setup_all      # ~15-20 min, prints the app URL at the end
 ```
 
 Override any variable with `--var`, e.g. `databricks bundle deploy --var catalog=my_catalog`.
