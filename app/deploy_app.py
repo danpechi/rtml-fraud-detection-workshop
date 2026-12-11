@@ -40,6 +40,10 @@ from databricks.sdk.service.workspace import ImportFormat
 
 APP_DIR = Path(__file__).resolve().parent
 SKIP = {"__pycache__", ".databricks", "deploy_app.py", "app.template.yaml", ".gitignore", "context.json"}
+# User authorization for the Customize tab: read-only lookups of the customer's tables and connections, as the
+# signed-in user. If the workspace refuses user scopes, the app is deployed without them and the tab checks as the
+# app's service principal instead.
+USER_API_SCOPES = ["catalog.tables:read", "catalog.connections:read"]
 
 # Same default as rtml/databricks.yml (name=operator:column:window, comma-separated)
 DEFAULT_STREAM_FEATURES = (
@@ -349,12 +353,24 @@ def deploy_app(*, app_name: str, catalog: str, schema: str, online_store: str, m
     ]
     description = "Live view of the Lakebase online store plus a fraud-score simulator (RTML workshop)"
     existing = next((a for a in w.apps.list() if a.name == app_name), None)
-    if existing is None:
-        app = w.apps.create_and_wait(app=App(name=app_name, description=description, resources=resources))
-    else:
-        app = w.apps.update(name=app_name, app=App(name=app_name, description=description, resources=resources))
-        if app.compute_status and app.compute_status.state.value == "STOPPED":
-            w.apps.start_and_wait(app_name)
+
+    def spec(scopes):
+        return App(name=app_name, description=description, resources=resources, **({"user_api_scopes": scopes} if scopes else {}))
+
+    def create_or_update(scopes):
+        if existing is None:
+            return w.apps.create_and_wait(app=spec(scopes))
+        return w.apps.update(name=app_name, app=spec(scopes))
+
+    try:
+        app = create_or_update(USER_API_SCOPES)
+    except Exception as e:   # user authorization not enabled in this workspace, or an older SDK
+        print(f"   User authorization unavailable ({type(e).__name__}: {str(e)[:160]}); "
+              "the Customize tab will check as the app's service principal.")
+        existing = next((a for a in w.apps.list() if a.name == app_name), None)   # a failed create may have left it
+        app = create_or_update(None)
+    if existing is not None and app.compute_status and app.compute_status.state.value == "STOPPED":
+        w.apps.start_and_wait(app_name)
 
     print("4/5 Deploying ...")
     w.apps.deploy_and_wait(app_name, app_deployment=AppDeployment(

@@ -192,6 +192,22 @@
   .latency-warn a, .redline a { color: #fca5a5; text-decoration: underline; }
   .redline { color: #f87171; font-weight: 600; }
   .terms td:first-child { white-space: nowrap; font-weight: 600; color: #fff; }
+  /* Customize tab */
+  .cz-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 10px; }
+  .cz-choices button { text-align: left; padding: 14px 16px; border-radius: 12px; }
+  .cz-choices button b { display: block; color: #fff; margin-bottom: 2px; }
+  .cz-choices button span { color: var(--muted); font-size: 14px; }
+  .cz-choices button.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 90, 60, .35); background: #22304d; }
+  .cz-group { margin-top: 18px; } .cz-group h3 { margin: 0 0 2px; font-size: 16px; color: #fff; }
+  .cz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 18px; }
+  .cz-help { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  select { width: 100%; background: var(--bg2); color: var(--ink); border: 1px solid #33425f; border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 15px; }
+  .cz-st { font-weight: 700; font-size: 11.5px; padding: 2px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: .04em; }
+  .cz-st.ok { background: rgba(52, 211, 153, .15); color: var(--ok); }
+  .cz-st.warn { background: rgba(251, 191, 36, .15); color: var(--warn); }
+  .cz-st.fail { background: rgba(248, 113, 113, .15); color: var(--bad); }
+  pre.cz-prompt { white-space: pre-wrap; background: var(--bg2); border: 1px solid #33425f; color: #e6ebf5; padding: 14px 16px; border-radius: 10px; font-size: 14px; }
+  .journey.wide { margin: -8px 0 28px; }
   .fbox { background: var(--card); border-color: var(--line); border-top-color: var(--accent); border-radius: 14px; padding: 16px; }
   .fbox .ft { font-size: 15px; color: #fff; } .fbox .fd { font-size: 13.5px; } .fbox .fl { font-size: 13px; color: #9db4ff; }
   a.fbox:hover { box-shadow: 0 6px 24px rgba(124, 156, 255, .2); border-color: #3b4d73; }
@@ -212,6 +228,7 @@
     <button data-tab="features">2 · Feature engineering</button>
     <button data-tab="training">3 · Train &amp; deploy</button>
     <button data-tab="live">4 · Inference / live monitor</button>
+    <button data-tab="customize">5 · Customize for your data</button>
   </nav>
   <span id="status" class="pill stale">connecting</span>
 </header>
@@ -288,6 +305,7 @@
   </section>
 
   <div class="foot">Reads the Lakebase online store directly and calls the serving endpoints as the app's service principal. Bursts are written to the landing Volume (labeled fraud, same rule as the notebook) and flow through the SDP like any other file.</div>
+  <button data-go="customize">Next: customize for your data →</button>
 </div>
 
 <!-- ============================================================== Feature store tab -->
@@ -349,6 +367,7 @@
     <button class="card step journey" data-go="training"><h3>3 · Train, compare, deploy →</h3><p><b>What:</b> offline-only vs online + offline.<br><b>How:</b> identical rows, split and XGBoost recipe; MLflow metrics and lineage; combined model promoted to champion.</p></button>
     <button class="card step journey" data-go="live"><h3>4 · Running inference →</h3><p><b>What:</b> a fraud score with fresh context.<br><b>How:</b> automatic feature lookup, live freshness charts, score simulator and card-testing burst.</p></button>
   </div>
+  <button class="card step journey wide" data-go="customize"><h3>5 · Customize for your data →</h3><p><b>What:</b> swap the synthetic feed for the customer's own transactions: a Databricks table, Kafka or Kinesis.<br><b>How:</b> pick a path, enter the config values, let the app check them against this workspace, then hand them to a Genie Code skill.</p></button>
   <div class="flowbox" id="arch-flow"></div>
 
   <div class="cols2">
@@ -430,7 +449,8 @@
       <tr><td>Kafka-backed Feature View Stream</td><td>For lower-latency feature updates, use a governed StreamSource and maintain an ingestion history for point-in-time training. This is a different feature-source path from this workshop's Delta CDF source.</td><td><a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">Feature Views</a></td></tr>
     </tbody></table>
   </div>
-  <button style="margin-top:14px" data-go="features">Next: feature engineering →</button>
+  <div class="row"><button style="margin-top:14px" data-go="features">Next: feature engineering →</button>
+    <button style="margin-top:14px" data-go="customize">Use your own data instead →</button></div>
 </div>
 <div id="tab-training" class="tab" hidden>
   <h2>3 · Train, experiment, compare and deploy</h2>
@@ -454,6 +474,38 @@
   <div class="warnbox">Synthetic demonstration, not production validation: the random split can put events from the same customer or burst on both sides. Use a later time-window holdout and delayed chargeback labels before drawing production conclusions. Improvement is measured, never guaranteed or hard-coded.</div>
   <p id="deployment-status"></p>
   <button data-go="live">Next: running inference →</button>
+</div>
+
+<!-- ============================================================== Customize tab -->
+<div id="tab-customize" class="tab" hidden>
+  <h2>5 · Customize for your data</h2>
+  <p class="lead"><b>What:</b> replace the synthetic feed with the customer's own transactions and keep everything downstream (Feature Views, training, serving, this app).
+    <b>How:</b> pick a path, enter its config values, let the app check them against this workspace, and save them. The Genie Code skill for that path reads the saved file, so it starts from validated values. Full guide: <code>docs/CUSTOMIZE_DATA_SOURCE.md</code>.</p>
+  <div class="latency-warn"><b>Latency depends on the path.</b> Paths A, B1 and C1 feed Feature Views from a Delta table: freshness <a target="_blank" rel="noopener" href="https://docs.databricks.com/aws/en/machine-learning/feature-store/feature-views/">on the order of tens of seconds</a>. Only a Kafka <code>StreamSource</code> (B2) is documented at p99 ~200 ms; the docs give no figure for a Kinesis Stream (C2).</div>
+  <div class="card"><h2>1 · Where do the transactions live today?</h2>
+    <div class="cz-choices" id="cz-source"></div>
+    <div id="cz-fresh-wrap" class="cz-group" hidden><h3>Is "tens of seconds" fresh enough?</h3><div class="cz-choices" id="cz-fresh"></div></div>
+    <p class="sub" id="cz-path-note" style="margin:14px 0 0"></p>
+    <div class="linkrow" id="cz-links"></div>
+  </div>
+  <div class="card" id="cz-form-card" style="margin-top:20px" hidden><h2>2 · Config values</h2>
+    <div class="sub">Names only: never paste passwords or keys here. Credentials belong in a secret scope or a Unity Catalog connection; enter their names.</div>
+    <div id="cz-form"></div>
+    <div class="row" style="margin-top:18px"><button class="primary" id="cz-validate">Validate</button>
+      <button id="cz-save" disabled title="Validate first; saving is blocked while a check fails">Save for Genie Code</button>
+      <span class="status" id="cz-status"></span></div>
+  </div>
+  <div class="card" id="cz-result-card" style="margin-top:20px" hidden><h2>3 · Checks</h2>
+    <div class="sub" id="cz-checked-as"></div>
+    <div class="table-scroll"><table id="t-cz"><thead><tr><th>Status</th><th>Check</th><th>Detail</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card" id="cz-next-card" style="margin-top:20px" hidden><h2>4 · Apply it with Genie Code</h2>
+    <p>Saved to <code id="cz-saved-path"></code> <span id="cz-saved-at"></span>.</p>
+    <ol class="tight"><li>Copy the folders in the repo's <code>skills/</code> into <code>/Workspace/Users/&lt;you&gt;/.assistant/skills/</code> (once).</li>
+      <li>Open Genie Code from the workshop's Git folder and paste the prompt below. The skill reads the saved values, asks only about warnings, and shows its file-by-file plan before editing.</li>
+      <li>Redeploy the bundle and run <code>rtml_setup_all</code>.</li></ol>
+    <pre class="cz-prompt" id="cz-prompt"></pre><button id="cz-copy">Copy prompt</button>
+  </div>
 </div>
 </main>
 
@@ -645,6 +697,7 @@ function showTab(name) {
   document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
   if (name === "live") { upsertChart.resize(); lagChart.resize(); scoreChart.resize(); }
+  if (name === "customize") czInit();
 }
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-tab], button[data-go]");
@@ -770,6 +823,224 @@ function renderTraining() {
   $("deployment-status").textContent = M.champion_deployed
     ? `At app deploy time, endpoint configuration references champion v${M.version}. Check the endpoint link for current readiness.`
     : `Champion v${M.version || "–"} is not confirmed in the endpoint configuration. Check serving before inference.`;
+}
+
+// ---------------------------------------------------------------- Customize tab (docs/CUSTOMIZE_DATA_SOURCE.md)
+const DOCS = "https://docs.databricks.com/aws/en/";
+const CZ_SOURCES = [
+  ["synthetic", "Keep synthetic data", "Demo or enablement: nothing to change."],
+  ["A", "Already in Databricks", "A Unity Catalog Delta table, including one fed by Zerobus Ingest."],
+  ["kafka", "External Kafka", "Confluent, Amazon MSK or self-managed topics."],
+  ["kinesis", "Amazon Kinesis", "Kinesis Data Streams (AWS workspaces only)."],
+];
+const CZ_FRESH = {
+  kafka: [["B1", "Yes: pipeline into silver (B1)", "Only bronze changes; features, training and serving stay as they are. Start here."],
+          ["B2", "No, need sub-second: Stream (B2)", "Feature Views on a Kafka StreamSource; feature definitions and training input change."]],
+  kinesis: [["C1", "Yes: pipeline into silver (C1)", "Only bronze changes; features, training and serving stay as they are. Start here."],
+            ["C2", "Managed Stream (C2)", "Feature Views Stream on Kinesis; feature definitions and training input change."]],
+};
+const CZ_NOTES = {
+  synthetic: "Nothing to configure: the generator job keeps feeding the workshop.",
+  A: "Path A: the pipeline streams your table into transactions_silver. Genie Code skill: rtml-source-databricks-table.",
+  B1: "Path B1: the pipeline reads Kafka into transactions_silver. Genie Code skill: rtml-source-kafka.",
+  B2: "Path B2: a Feature Views Stream reads Kafka directly. Genie Code skill: rtml-source-kafka.",
+  C1: "Path C1: the pipeline reads Kinesis into transactions_silver. Genie Code skill: rtml-source-kinesis.",
+  C2: "Path C2: a Feature Views Stream reads Kinesis directly. Genie Code skill: rtml-source-kinesis.",
+};
+const CZ_DOCS = {
+  A: [["Streaming tables", "ldp/concepts/streaming-tables/"], ["Change data feed", "tables/features/change-data-feed/"],
+      ["Feature Views", "machine-learning/feature-store/feature-views/"], ["Zerobus Ingest", "ingestion/zerobus-overview/"]],
+  B1: [["Connect to Kafka", "connect/streaming/kafka/index/"], ["Kafka authentication", "connect/streaming/kafka/authentication/"],
+       ["Kafka with pipelines", "connect/streaming/kafka/faq/"]],
+  B2: [["Set up a Stream", "machine-learning/feature-store/streams/"], ["Feature Views", "machine-learning/feature-store/feature-views/"],
+       ["Unity Catalog connections", "connect/uc-connections/"]],
+  C1: [["Kinesis connector", "connect/streaming/kinesis/index/"], ["Kinesis authentication", "connect/streaming/kinesis/authentication/"],
+       ["Kinesis options", "spark/api-options/"]],
+  C2: [["Set up a Stream", "machine-learning/feature-store/streams/"], ["Kinesis authentication", "connect/streaming/kinesis/authentication/"],
+       ["Unity Catalog connections", "connect/uc-connections/"]],
+};
+const KAFKA = ["B1", "B2"], KIN = ["C1", "C2"], ALLP = ["A", "B1", "B2", "C1", "C2"];
+const SASL = ["scram-sha-512", "scram-sha-256", "plain"];
+const mapHelp = (p) => p === "A" ? "Column in the source table" : "Field in the message (dot path for nested JSON)";
+// [key, label, paths, options]. options: ph, help, opts | optsFn(path), show(values, path)
+const CZ_FIELDS = [
+  ["Source", [
+    ["source_table", "Source table", ["A"], { ph: "prod.payments.card_txns", help: "Unity Catalog table you can SELECT from." }],
+    ["bootstrap_servers", "Bootstrap servers", KAFKA, { ph: "b-1.example.com:9096,b-2.example.com:9096" }],
+    ["topic", "Topic(s)", KAFKA, { ph: "card-transactions", help: "Comma-separated topic names." }],
+    ["message_format", "Message format", KAFKA, { opts: [["json", "JSON"], ["avro", "Avro"], ["protobuf", "Protobuf"]] }],
+    ["schema_registry_url", "Confluent Schema Registry URL", KAFKA, { ph: "https://psrc-xxxx.confluent.cloud", show: (v) => v.message_format !== "json" }],
+    ["stream_name", "Stream name", KIN, { ph: "card-transactions", help: "Enter the name or the ARN, not both." }],
+    ["stream_arn", "Stream ARN", KIN, { ph: "arn:aws:kinesis:us-west-2:123456789012:stream/card-transactions" }],
+    ["region", "AWS region", KIN, { ph: "us-west-2" }],
+    ["consumer_mode", "Consumer mode", KIN, { opts: [["polling", "polling (default)"], ["efo", "efo (enhanced fan-out)"]] }],
+  ]],
+  ["Authentication (names only)", [
+    ["auth", "Kafka authentication", ["B1"], { opts: [["scram-sha-512", "SASL/SCRAM-SHA-512"], ["scram-sha-256", "SASL/SCRAM-SHA-256"], ["plain", "SASL/PLAIN"],
+      ["msk-iam", "Amazon MSK IAM (service credential)"], ["mtls", "mTLS"], ["none", "None (test cluster)"]] }],
+    ["secret_scope", "Secret scope", ["B1"], { ph: "rtml-kafka", show: (v) => SASL.includes(v.auth) || v.auth === "mtls" }],
+    ["secret_user_key", "Key that holds the username", ["B1"], { ph: "kafka-user", show: (v) => SASL.includes(v.auth) }],
+    ["secret_password_key", "Key that holds the password", ["B1"], { ph: "kafka-password", show: (v) => SASL.includes(v.auth) || v.auth === "mtls" }],
+    ["keystore_path", "Keystore (Volume path)", ["B1"], { ph: "/Volumes/<catalog>/<schema>/<volume>/keystore.jks", show: (v) => v.auth === "mtls" }],
+    ["truststore_path", "Truststore (Volume path)", ["B1"], { ph: "/Volumes/<catalog>/<schema>/<volume>/truststore.jks", show: (v) => v.auth === "mtls" }],
+    ["service_credential", "Service credential", ["B1", ...KIN], { ph: "rtml-iam-credential",
+      help: "Unity Catalog service credential (IAM role). For Kinesis, the one the connection references (optional).", show: (v, p) => p !== "B1" || v.auth === "msk-iam" }],
+    ["uc_connection", "Unity Catalog connection", ["B2", ...KIN], { ph: "rtml-kinesis", help: "TYPE KAFKA for B2, TYPE KINESIS for C1/C2." }],
+  ]],
+  ["Map your fields to the workshop contract", [
+    ["map_transaction_id", "transaction_id", ALLP, { ph: "txn_id" }],
+    ["map_customer_id", "customer_id (the feature key)", ALLP, { ph: "card_holder_id" }],
+    ["map_transaction_timestamp", "transaction_timestamp (event time)", ALLP, { ph: "event_ts" }],
+    ["map_transaction_amount", "transaction_amount", ALLP, { ph: "amount" }],
+    ["map_is_online", "is_online", ALLP, { ph: "card_not_present" }],
+    ["map_merchant_id", "merchant_id (optional)", ALLP, { ph: "merchant" }],
+    ["map_merchant_category", "merchant_category (optional)", ALLP, { ph: "mcc" }],
+    ["map_country_code", "country_code (optional)", ALLP, { ph: "country" }],
+  ]],
+  ["Labels, history and the live demo", [
+    ["label_mode", "Fraud labels come from", ALLP, { opts: [["column", "A column / field on the events"], ["table", "A separate table"],
+      ["synthetic", "No labels yet: keep the synthetic history"]] }],
+    ["map_is_fraud", "is_fraud column / field", ALLP, { ph: "is_chargeback", show: (v) => v.label_mode === "column" }],
+    ["label_table", "Label table", ALLP, { ph: "prod.risk.chargebacks", show: (v) => v.label_mode === "table" }],
+    ["label_key", "Join key in the label table", ALLP, { ph: "transaction_id", show: (v) => v.label_mode === "table" }],
+    ["label_column", "Label column in the label table", ALLP, { ph: "is_fraud", show: (v) => v.label_mode === "table" }],
+    ["history_mode", "~90 days of training history from", ALLP, { optsFn: (p) => p === "A"
+      ? [["source", "The source table itself"], ["table", "Another historical table"], ["synthetic", "Keep the synthetic history"]]
+      : [["table", "A historical Delta table"], ["synthetic", "Keep the synthetic history"]] }],
+    ["history_days", "History window (days)", ["A"], { ph: "90", show: (v) => v.history_mode === "source" }],
+    ["history_table", "Historical table", ALLP, { ph: "prod.payments.card_txns_archive", show: (v) => v.history_mode === "table" }],
+    ["burst", "May the burst demo write test events to the source?", ALLP, { opts: [["no", "No (customer data)"], ["yes", "Yes"]] }],
+  ]],
+];
+const CZ = { source: null, fresh: null, values: {}, inited: false };
+const czPath = () => CZ.source === "synthetic" || CZ.source === "A" ? CZ.source : (CZ.source ? CZ.fresh : null);
+
+function czVisibleFields(p) {
+  const out = [];
+  for (const [group, fields] of CZ_FIELDS) {
+    const vis = fields.filter(([k, , paths, o]) => paths.includes(p) && (!o.show || o.show(CZ.values, p)));
+    if (vis.length) out.push([group, vis]);
+  }
+  return out;
+}
+
+function czChoices(host, items, selected, onPick) {
+  host.replaceChildren(...items.map(([id, title, text]) => {
+    const b = el("button", { class: id === selected ? "sel" : "" }, el("b", {}, title), el("span", {}, text));
+    b.onclick = () => onPick(id);
+    return b;
+  }));
+}
+
+function czDirty() { $("cz-save").disabled = true; $("cz-status").textContent = ""; $("cz-status").className = "status"; }
+
+function czRender() {
+  const p = czPath();
+  czChoices($("cz-source"), CZ_SOURCES, CZ.source, (id) => { CZ.source = id; CZ.fresh = CZ.fresh && CZ.fresh[0] === (id === "kafka" ? "B" : "C") ? CZ.fresh : null; czDirty(); czRender(); });
+  const fresh = CZ_FRESH[CZ.source];
+  $("cz-fresh-wrap").hidden = !fresh;
+  if (fresh) czChoices($("cz-fresh"), fresh, CZ.fresh, (id) => { CZ.fresh = id; czDirty(); czRender(); });
+  $("cz-path-note").textContent = p ? CZ_NOTES[p] : (CZ.source ? "Pick a freshness option." : "");
+  $("cz-links").replaceChildren(...(CZ_DOCS[p] || []).map(([label, path]) => link(label, DOCS + path)));
+  const showForm = p && p !== "synthetic";
+  $("cz-form-card").hidden = !showForm;
+  if (!showForm) { $("cz-result-card").hidden = $("cz-next-card").hidden = true; return; }
+  // Defaults first: which fields are visible depends on the dropdown values (auth, format, labels, history).
+  for (const [, fields] of CZ_FIELDS) for (const [k, , paths, o] of fields) {
+    const opts = o.optsFn ? o.optsFn(p) : o.opts;
+    if (opts && paths.includes(p) && !opts.some(([v]) => v === CZ.values[k])) CZ.values[k] = opts[0][0];
+  }
+  const form = [];
+  for (const [group, fields] of czVisibleFields(p)) {
+    const cells = fields.map(([k, label, , o]) => {
+      const opts = o.optsFn ? o.optsFn(p) : o.opts;
+      let input;
+      if (opts) {
+        if (!opts.some(([v]) => v === CZ.values[k])) CZ.values[k] = opts[0][0];
+        input = el("select", { id: "cz-" + k }, ...opts.map(([v, t]) => el("option", { value: v, selected: v === CZ.values[k] }, t)));
+        input.onchange = () => { CZ.values[k] = input.value; czDirty(); czRender(); };
+      } else {
+        input = el("input", { type: "text", id: "cz-" + k, placeholder: o.ph || "", value: CZ.values[k] || "", autocomplete: "off", spellcheck: false });
+        input.oninput = () => { CZ.values[k] = input.value; czDirty(); };
+      }
+      const help = k.startsWith("map_") && !o.help ? mapHelp(p) : o.help;
+      return el("div", {}, el("label", { htmlFor: "cz-" + k }, label), input, help ? el("div", { class: "cz-help" }, help) : null);
+    });
+    form.push(el("div", { class: "cz-group" }, el("h3", {}, group), el("div", { class: "cz-grid" }, ...cells)));
+  }
+  $("cz-form").replaceChildren(...form);
+}
+
+function czPayload() {
+  const p = czPath(), values = {};
+  for (const [, fields] of czVisibleFields(p)) for (const [k] of fields) if ((CZ.values[k] || "").trim()) values[k] = CZ.values[k].trim();
+  return { path: p, values };
+}
+
+function czShowChecks(d) {
+  $("cz-result-card").hidden = false;
+  $("cz-checked-as").textContent = `Checked as ${d.checked_as}. "Warn" means the app couldn't verify or something deserves a look; only "fail" blocks saving.`;
+  const order = { fail: 0, warn: 1, ok: 2 };
+  const rows = [...(d.checks || [])].sort((a, b) => order[a.status] - order[b.status]);
+  $("t-cz").tBodies[0].replaceChildren(...rows.map((c) => el("tr", {},
+    el("td", {}, el("span", { class: "cz-st " + c.status }, c.status)), el("td", {}, c.label), el("td", {}, c.detail))));
+  const fails = rows.filter((c) => c.status === "fail").length, warns = rows.filter((c) => c.status === "warn").length;
+  $("cz-save").disabled = !d.ready;
+  $("cz-status").className = "status " + (d.ready ? "good" : "bad");
+  $("cz-status").textContent = d.ready ? `Ready to save (${warns} warning${warns === 1 ? "" : "s"}).` : `${fails} check${fails === 1 ? "" : "s"} failed: fix and validate again.`;
+}
+
+function czShowSaved(doc) {
+  $("cz-next-card").hidden = !doc || !doc.genie_prompt;
+  if (!doc || !doc.genie_prompt) return;
+  $("cz-saved-path").textContent = doc.config_path;
+  $("cz-saved-at").textContent = `(path ${doc.path}, validated ${doc.validated_at}${doc.validated_by ? " by " + doc.validated_by : ""})`;
+  $("cz-prompt").textContent = doc.genie_prompt;
+}
+
+async function czPost(url) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(czPayload()) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail || d));
+  return d;
+}
+
+$("cz-validate").onclick = async () => {
+  $("cz-validate").disabled = true; $("cz-status").className = "status"; $("cz-status").textContent = "Checking against this workspace…";
+  try { czShowChecks(await czPost("/api/customize/validate")); }
+  catch (e) { $("cz-status").className = "status bad"; $("cz-status").textContent = "Validation failed: " + e.message; }
+  finally { $("cz-validate").disabled = false; }
+};
+
+$("cz-save").onclick = async () => {
+  $("cz-save").disabled = true;
+  try {
+    const d = await czPost("/api/customize/save");
+    czShowChecks(d);
+    if (d.saved) { czShowSaved(d); $("cz-status").textContent = "Saved. Next: run the Genie Code skill."; }
+  } catch (e) { $("cz-status").className = "status bad"; $("cz-status").textContent = "Save failed: " + e.message; }
+};
+
+$("cz-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("cz-prompt").textContent); $("cz-copy").textContent = "Copied"; }
+  catch (e) { $("cz-copy").textContent = "Select the text and copy it"; }
+  setTimeout(() => { $("cz-copy").textContent = "Copy prompt"; }, 2000);
+};
+
+async function czInit() {
+  if (CZ.inited) return;
+  CZ.inited = true;
+  try {
+    const d = await (await fetch("/api/customize")).json();
+    const s = d.saved;
+    if (s && s.path) {
+      CZ.source = s.path === "A" || s.path === "synthetic" ? s.path : (s.path[0] === "B" ? "kafka" : "kinesis");
+      CZ.fresh = s.path[0] === "B" || s.path[0] === "C" ? s.path : null;
+      CZ.values = { ...(s.values || {}) };
+      czShowSaved(s);
+    }
+  } catch (e) { /* no saved config yet */ }
+  czRender();
 }
 
 refreshLive(); setInterval(refreshLive, 2000);

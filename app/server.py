@@ -7,8 +7,11 @@ Data flow it visualizes:   JSON file -> SDP (silver) -> streaming materializatio
   upsert it sees (each row carries `commit_time`, `event_time` and `is_timer`). The charts come from that buffer.
 - /api/score calls the Feature Serving endpoint (live features) and the Model Serving endpoint (fraud probability).
 - /api/burst drops a card-testing burst into the landing Volume, so you can watch it travel through the whole path.
+- /api/customize/* checks the upstream-source config a customer enters (Customize tab) and saves it for the Genie
+  skills in skills/rtml-source-* (see customize.py).
 
-Everything runs as the app's service principal.
+Everything runs as the app's service principal, except the Customize tab's Unity Catalog lookups, which run as the
+signed-in user when the app has user authorization.
 """
 import asyncio
 import io
@@ -27,11 +30,13 @@ from pathlib import Path
 import psycopg
 import uvicorn
 from databricks.sdk import WorkspaceClient
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
+
+import customize
 
 log = logging.getLogger("rtml-monitor")
 logging.basicConfig(level=logging.INFO)
@@ -316,6 +321,55 @@ def context():
         return json.loads(CONTEXT_FILE.read_text())
     except FileNotFoundError:
         return {"missing": True, "features": [], "resources": [], "links": {}, "model": {}}
+
+
+# ---------------------------------------------------------------- Customize tab: validate + save the source config
+# `_`-prefixed folder: Auto Loader skips it, so the pipeline never reads the config as transactions.
+CUSTOMIZE_FILE = f"{LANDING_PATH}/_customize/source_config.json"
+
+
+class CustomizeIn(BaseModel):
+    path: str = Field(pattern=r"^(synthetic|A|B1|B2|C1|C2)$")
+    values: dict[str, str] = Field(default_factory=dict, max_length=60)
+
+
+def _customize_checks(body: CustomizeIn, request: Request):
+    values = {k[:64]: str(v)[:1000] for k, v in body.values.items()}
+    uw, who = customize.user_client(w, request.headers.get("x-forwarded-access-token"))
+    return values, who, customize.validate(body.path, values, uw, w, who)
+
+
+@app.get("/api/customize")
+def customize_get():
+    """The saved config, if any, so the form can be pre-filled."""
+    try:
+        saved = json.loads(w.files.download(CUSTOMIZE_FILE).contents.read())
+    except Exception:
+        saved = None
+    return {"config_path": CUSTOMIZE_FILE, "saved": saved}
+
+
+@app.post("/api/customize/validate")
+def customize_validate(body: CustomizeIn, request: Request):
+    _, who, checks = _customize_checks(body, request)
+    return {"checks": list(checks), "ready": checks.ready, "checked_as": who,
+            "genie_prompt": customize.genie_prompt(body.path, CUSTOMIZE_FILE)}
+
+
+@app.post("/api/customize/save")
+def customize_save(body: CustomizeIn, request: Request):
+    """Re-validate, then save. Nothing is saved while a check fails."""
+    values, who, checks = _customize_checks(body, request)
+    if not checks.ready:
+        return {"saved": False, "checks": list(checks), "ready": False, "checked_as": who}
+    doc = customize.saved_document(body.path, values, checks, request.headers.get("x-forwarded-email"),
+                                   w.config.host, CUSTOMIZE_FILE)
+    doc["checked_as"] = who
+    try:
+        w.files.upload(CUSTOMIZE_FILE, io.BytesIO(json.dumps(doc, indent=2).encode()), overwrite=True)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"{type(e).__name__}: {e}")
+    return {"saved": True, **doc}
 
 
 @app.get("/api/health")
