@@ -4,6 +4,10 @@
    looks txn_count_10m / amount_sum_10m / txn_count_1h up in the ONLINE feature store: callers send only the
    customer ID, the timestamp and the request fields (transaction_amount, is_online).
 2. Feature Serving endpoint that returns the raw live feature values (used to watch them change).
+
+Before either endpoint is created, it waits until the online tables exist. setup_features.py starts the batch
+materialization asynchronously (TableTrigger), so on a first run the batch online table can appear several minutes
+after training finishes; an endpoint created before then fails its feature lookups.
 """
 import argparse
 import hashlib
@@ -16,6 +20,7 @@ from databricks.feature_engineering import FeatureEngineeringClient
 from databricks.feature_engineering.entities.feature_serving_endpoint import EndpointCoreConfig, ServedEntity
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service.serving import EndpointCoreConfigInput, ServedEntityInput
+from pyspark.sql import SparkSession
 
 
 p = argparse.ArgumentParser()
@@ -26,6 +31,60 @@ a = p.parse_args()
 # Keep the existing feature-inspection endpoint streaming-only (no destructive rebuild).
 # The MODEL endpoint resolves both batch and streaming features through the champion's own lineage.
 FEATURE_NAMES = [i.split("=")[0].strip() for i in a.stream_features.split(",") if i.strip()]
+BATCH_FEATURE_NAMES = [i.split("=")[0].strip() for i in a.batch_features.split(",") if i.strip()]
+
+# Online table prefixes: must match ONLINE_TABLE_PREFIX and the batch table_name_prefix in setup_features.py.
+STREAM_ONLINE_PREFIX = "fraud_stream_online"
+BATCH_ONLINE_PREFIX = "fraud_batch_online"
+spark = SparkSession.builder.getOrCreate()
+
+
+def find_online_table(prefix, feature_names, need_rows):
+    """Full name of an online table named <prefix>_* that has every feature column (and rows, if need_rows), else None."""
+    rows = spark.sql(
+        f"SELECT table_name FROM `{a.catalog}`.information_schema.tables "
+        "WHERE table_schema = :schema AND startswith(table_name, :prefix) ORDER BY created DESC",
+        args={"schema": a.schema, "prefix": f"{prefix}_"},
+    ).collect()
+    for r in rows:
+        full_name = f"`{a.catalog}`.`{a.schema}`.`{r.table_name}`"
+        try:
+            df = spark.table(full_name)
+            if not set(feature_names) <= set(df.columns):
+                continue                      # an older table with a different feature list
+            if need_rows and df.limit(1).count() == 0:
+                continue                      # created, not filled yet
+            return full_name
+        except Exception as e:                # still being created in Lakebase
+            print(f"  {full_name} not readable yet: {str(e)[:120]}")
+    return None
+
+
+def wait_for_online_tables(timeout_min=45, poll_s=30):
+    # Batch: filled from history in one go, so wait for rows too. Streaming: only existence, because it starts
+    # from the latest table version and has rows only once live traffic arrives.
+    wanted = [(STREAM_ONLINE_PREFIX, FEATURE_NAMES, False)]
+    if BATCH_FEATURE_NAMES:
+        wanted.append((BATCH_ONLINE_PREFIX, BATCH_FEATURE_NAMES, True))
+    start = time.time()
+    while True:
+        missing = []
+        for prefix, names, need_rows in wanted:
+            found = find_online_table(prefix, names, need_rows)
+            if found:
+                print(f"Online table ready: {found}")
+            else:
+                missing.append(prefix)
+        if not missing:
+            return
+        waited = int(time.time() - start)
+        if waited > timeout_min * 60:
+            raise TimeoutError(
+                f"No ready online table for {missing} in {a.catalog}.{a.schema} after {timeout_min} min. "
+                "Check the databricks_feature_materialization_* pipelines and the online store state.")
+        print(f"  waiting for online tables {missing} ({waited}s so far), checking again in {poll_s}s")
+        time.sleep(poll_s)
+
 
 w = WorkspaceClient()
 fe = FeatureEngineeringClient()
@@ -36,6 +95,9 @@ version = champion.version
 if a.batch_features:
     run = MlflowClient().get_run(champion.run_id)
     assert run.data.tags.get("feature_set") == "online_plus_offline", "Champion must be the combined model"
+
+# ---- Both endpoints look features up in the online store: make sure its tables exist first ----
+wait_for_online_tables()
 
 # ---- Feature serving endpoint: start it first, it deploys while the model endpoint does ----
 # A new feature list gets a distinct spec. Preserve existing inspection endpoints;

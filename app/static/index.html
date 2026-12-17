@@ -456,6 +456,8 @@
   <h2>3 · Train, experiment, compare and deploy</h2>
   <p class="lead"><b>Question:</b> how much does fresh activity add beyond the customer's historical profile?
     We hold the request fields, training rows, test rows and XGBoost hyperparameters fixed, and change only the feature set.</p>
+  <p class="sub" id="training-code-note" hidden style="margin:-18px 0 0"><b>Where the training happens:</b> the training job's <code>train</code> task runs <code>rtml/src/train_and_register.py</code>; Lab 3 of the workshop notebook walks through the same steps.</p>
+  <div class="linkrow" id="training-code-links" style="margin-bottom:28px"></div>
   <div class="cols2">
     <div class="card"><h2>A · Offline-feature baseline</h2><p>Request amount + channel, plus 5 batch features: 7/30-day counts and 30-day amount average, maximum and standard deviation. Daily slides capture history, not minute-by-minute bursts.</p></div>
     <div class="card"><h2>B · Online + offline</h2><p>All of A, plus the 13 streaming rolling features (1 minute–24 hours). The recent counts and amounts can reveal a burst before the next batch boundary.</p></div>
@@ -799,7 +801,11 @@ function renderTraining() {
   const L = CTX.links || {}, C = CTX.comparison || {}, M = CTX.model || {};
   $("upstream-links").replaceChildren(...[link("Generator job", L.generator_job), link("Landing Volume", L.volume),
     link("Pipeline DAG & source", L.pipeline), link("Bronze table", L.bronze), link("Silver table", L.silver), link("History", L.history)].filter(Boolean));
-  $("training-links").replaceChildren(...[link("MLflow experiment", L.experiment), link("Comparison run", L.comparison_run),
+  const codeLinks = [link("Training code: train_and_register.py", L.training_code), link("Notebook: Lab 3 (step by step)", L.training_notebook),
+    link("Training job", L.model_job), link("MLflow experiment", L.experiment)].filter(Boolean);
+  $("training-code-links").replaceChildren(...codeLinks);
+  $("training-code-note").hidden = !(L.training_code || L.training_notebook);
+  $("training-links").replaceChildren(...[link("Training code", L.training_code), link("MLflow experiment", L.experiment), link("Comparison run", L.comparison_run),
     link("Baseline run", L.baseline_run), link("Combined run", L.run), link("Registered model", L.model),
     link("Training / deployment job", L.model_job), link("Serving endpoint", L.model_endpoint)].filter(Boolean));
   const body = $("t-comparison").querySelector("tbody");

@@ -221,6 +221,16 @@ def build_context(w: WorkspaceClient, *, catalog: str, schema: str, volume: str,
         "model_endpoint": f"{host}/ml/endpoints/{model_endpoint}",
         "feature_endpoint": f"{host}/ml/endpoints/{feature_endpoint}",
     })
+
+    # ---- Code: where training happens, in the copy of the repo this app is deployed from (for the setup job,
+    # the bundle's deployed files: the exact code its `train` task ran)
+    repo = APP_DIR.parent.as_posix()
+    if repo.startswith("/Workspace/"):
+        for key, rel, route in [("training_code", "rtml/src/train_and_register.py", "/editor/files/"),
+                                ("training_notebook", "notebooks/01_Workshop_Step_by_Step", "/#notebook/")]:
+            status = _try(lambda: w.workspace.get_status(f"{repo}/{rel}"))
+            if status is not None and status.object_id:
+                links[key] = f"{host}{route}{status.object_id}"
     resources += [
         {"group": "Data", "label": f"Volume {catalog}.{schema}.{volume}", "url": links["volume"],
          "detail": "Landing zone for the JSON files"},
@@ -234,6 +244,12 @@ def build_context(w: WorkspaceClient, *, catalog: str, schema: str, volume: str,
         {"group": "Model", "label": f"Model {model_name}", "url": links.get("model_version", links["model"]),
          "detail": f"Unity Catalog model, served version {model['version']}" if model["version"] else "Unity Catalog model"},
     ]
+    if "training_code" in links:
+        resources.append({"group": "Model", "label": "Training code rtml/src/train_and_register.py", "url": links["training_code"],
+                          "detail": "The job's train task: point-in-time training set, paired comparison, registration"})
+    if "training_notebook" in links:
+        resources.append({"group": "Model", "label": "Workshop notebook, Lab 3", "url": links["training_notebook"],
+                          "detail": "The same training, step by step"})
     if "experiment" in links:
         resources += [
             {"group": "Model", "label": f"MLflow experiment {model.get('experiment_name') or ''}".strip(),
